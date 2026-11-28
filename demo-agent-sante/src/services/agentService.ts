@@ -26,6 +26,32 @@ export interface DiagnosticResult {
   disclaimer: string;
 }
 
+export async function runMedicalChat(
+  message: string,
+  patientProfile: { conditions?: string[]; currentMeds?: string[] },
+  language: "FR" | "AR" | "EN",
+  conversationHistory: { role: "assistant" | "user"; content: string }[] = []
+): Promise<string> {
+  const languageName = language === "AR" ? "Moroccan Darija / Arabic, in Arabic script" : language === "EN" ? "English" : "French";
+  const prompt = `You are a warm, careful healthcare chat assistant having a natural conversation. Reply in ${languageName}. Respect any different response-language request the user writes in the latest message. Conversation so far: ${JSON.stringify(conversationHistory.slice(-12))}. The latest user message is: ${JSON.stringify(message)}. Relevant patient context, use only when the user asks about it or it is clearly needed to answer a health concern; never volunteer private history or medications: ${JSON.stringify(patientProfile)}. Remember symptoms and details already shared, and do not ask the user to repeat them. Reply naturally to greetings and general questions; do not turn every message into a triage report. For health concerns, acknowledge what they said, ask only for missing details, and give cautious general guidance. If asked about medicines, do not prescribe a specific drug or dose; consider relevant stated conditions, allergies and current medicines, explain that a pharmacist or clinician should confirm what is safe, and mention urgent red flags when appropriate. Never diagnose definitively. Mention urgent care only when symptoms described suggest an emergency. Keep the reply concise and do not use a fixed template or headings.`;
+  const response = await fetch(COARENA_BASE_URL, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${COARENA_API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: DEFAULT_MODEL,
+      messages: [{ role: "user", content: prompt }],
+    }),
+  });
+  if (!response.ok) throw new Error(`Medical chat request failed: ${response.status}`);
+  const data = await response.json();
+  const content = data.choices?.[0]?.message?.content;
+  if (typeof content !== "string" || !content.trim()) throw new Error("Medical chat returned an empty response");
+  return content.trim();
+}
+
 export interface DrugSafetyAlert {
   medicament: string;
   contre_indication: boolean;
@@ -101,9 +127,11 @@ Réponds EXCLUSIVEMENT un JSON valide.`;
  */
 export async function runClinicalDiagnostic(
   symptoms: string,
-  patientProfile?: { conditions?: string[]; currentMeds?: string[] }
+  patientProfile?: { conditions?: string[]; currentMeds?: string[] },
+  language: "FR" | "AR" | "EN" = "FR"
 ): Promise<DiagnosticResult> {
-  const prompt = `Tu es un Agent de Diagnostic & Triage Médical (Régulateur).
+  const responseLanguage = language === "AR" ? "Arabic (Modern Standard Arabic; keep darija_explanation in Moroccan Darija)" : language === "EN" ? "English (keep darija_explanation in Moroccan Darija)" : "French";
+  const prompt = `IMPORTANT: Write summary, natural_remedies, suggested_actions, and disclaimer in ${responseLanguage}. Keep darija_explanation in authentic Moroccan Darija, written in Arabic script.\nTu es un Agent de Diagnostic & Triage Médical (Régulateur).
 Voici les symptômes rapportés par le patient : "${symptoms}".
 Antécédents du patient : ${JSON.stringify(patientProfile?.conditions || [])}.
 Traitements actuels : ${JSON.stringify(patientProfile?.currentMeds || [])}.
