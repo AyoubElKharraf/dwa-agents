@@ -3,16 +3,13 @@ import {
   HeartPulse,
   Activity,
   Pill,
-  AlertTriangle,
+  FileText,
   UserCheck,
-  PhoneCall,
   Sparkles,
   Camera,
   Volume2,
-  CheckCircle,
   ArrowRight,
   Upload,
-  Calendar,
   Languages,
   Info,
   Flame,
@@ -24,19 +21,19 @@ import {
 import { ScanModal } from "./components/ScanModal";
 import { ArabicVoiceModal } from "./components/ArabicVoiceModal";
 import { ExecutionTracePanel } from "./components/ExecutionTracePanel";
-import { runClinicalDiagnostic, runMedicalChat, type DiagnosticResult } from "./services/agentService";
+import { OrdonnanceView } from "./components/OrdonnanceView";
+import { runMedicalChat } from "./services/agentService";
 import { HealthOrchestrator } from "./agents/0_Orchestrator/HealthOrchestrator";
 import { VoiceAgent } from "./agents/7_VoiceAgent/VoiceAgent";
-import type { SharedState, AgentTraceStep } from "./types/agentTypes";
+import type { SharedState, AgentTraceStep, MedicationItem, OrdonnanceData } from "./types/agentTypes";
 import { translateUi, type UiLanguage } from "./uiTranslations";
 
 // Definition of views in Health Hub
 type HealthTab =
   | "accueil"
   | "dwak-ia"
-  | "profil"
-  | "diagnostic"
-  | "urgences";
+  | "ordonnance"
+  | "profil";
 
 type ChatMessage = {
   id: string;
@@ -84,14 +81,15 @@ export function App() {
 
   // Multi-Agent Execution State (SharedState)
   const [isAnalyzingImage, setIsAnalyzingImage] = useState(false);
+  const [isAnalyzingOrdonnance, setIsAnalyzingOrdonnance] = useState(false);
+  const [ordonnancePreviewUrl, setOrdonnancePreviewUrl] = useState<string | null>(null);
+  const [ordonnanceMedsAdded, setOrdonnanceMedsAdded] = useState(false);
   const [traces, setTraces] = useState<AgentTraceStep[]>([]);
   const [tracePanelOpen, setTracePanelOpen] = useState(true);
   const [sharedState, setSharedState] = useState<SharedState | null>(null);
+  const [explanationLang, setExplanationLang] = useState<"darija" | "fr" | "en">("darija");
 
-  // Diagnostic State
-  const [symptomInput, setSymptomInput] = useState("");
-  const [isDiagnosing, setIsDiagnosing] = useState(false);
-  const [diagnosticData, setDiagnosticData] = useState<DiagnosticResult | null>(null);
+  // Chat IA State
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [chatDraft, setChatDraft] = useState("");
   const [isChatSending, setIsChatSending] = useState(false);
@@ -102,22 +100,6 @@ export function App() {
       content: "Bonjour ! Décris tes symptômes ou pose une question. Je peux t’aider à évaluer le niveau d’urgence et à trouver les prochaines étapes.",
     },
   ]);
-
-  const handleRunDiagnostic = async () => {
-    if (!symptomInput.trim()) return;
-    setIsDiagnosing(true);
-    try {
-      const result = await runClinicalDiagnostic(symptomInput, {
-        conditions: profile.conditions,
-        currentMeds: profile.currentMeds,
-      }, lang);
-      setDiagnosticData(result);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setIsDiagnosing(false);
-    }
-  };
 
   const handleSendChatMessage = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -157,6 +139,68 @@ export function App() {
     }
   };
 
+  const createInitialSharedState = (): SharedState => {
+    const derivedAllergies = profile.conditions.filter((c) =>
+      /allergi|pénicilline|penicilline|sulfamide/i.test(c)
+    );
+    return {
+      requestId: `req-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+      currentStep: "initialization",
+      userLanguage: lang === "AR" ? "DARIJA" : lang,
+      patientProfile: {
+        bloodType: profile.bloodType,
+        emergencyContact: profile.emergencyContact,
+        weight: profile.weight,
+        height: profile.height,
+        allergies: derivedAllergies,
+        chronicConditions: profile.conditions,
+        currentTreatments: profile.currentMeds,
+      },
+      rawImages: [],
+      identifiedMedications: [],
+      ragSources: [],
+      pharmacologyAlerts: [],
+      validation: {
+        status: "NEEDS_CLARIFICATION",
+        reasoning: "Validation en attente",
+        checks: {
+          imageConsistency: false,
+          ragEvidenceVerified: false,
+          disclaimerPresent: true,
+          dosageSafety: true,
+        },
+      },
+      executionTrace: [],
+    };
+  };
+
+  const handleToggleSpeak = (textToSpeak: string) => {
+    if (isDarijaSpeaking) {
+      VoiceAgent.stop();
+      setIsDarijaSpeaking(false);
+      return;
+    }
+    setVoiceMessage("");
+    VoiceAgent.speak(textToSpeak, {
+      onStart: () => setIsDarijaSpeaking(true),
+      onEnd: () => setIsDarijaSpeaking(false),
+      onError: (errorMessage) => {
+        setIsDarijaSpeaking(false);
+        setVoiceMessage(errorMessage);
+      },
+    });
+  };
+
+  const handleAddMedsToTracker = (meds: MedicationItem[]) => {
+    const formatted = meds.map((m) => `${m.commercialName} ${m.dosage} (${m.dci})`);
+    setProfile((prev) => ({
+      ...prev,
+      currentMeds: Array.from(new Set([...prev.currentMeds, ...formatted])),
+    }));
+    setOrdonnanceMedsAdded(true);
+  };
+
   const handleSelectFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     setSelectedFileCount(files.length);
@@ -169,39 +213,7 @@ export function App() {
 
     reader.onloadend = async () => {
       const base64Content = (reader.result as string).split(",")[1];
-
-      const initialSharedState: SharedState = {
-        requestId: `req-${Date.now()}`,
-        createdAt: new Date().toISOString(),
-        currentStep: "initialization",
-        userLanguage: lang === "AR" ? "DARIJA" : lang,
-        patientProfile: {
-          bloodType: profile.bloodType,
-          emergencyContact: profile.emergencyContact,
-          weight: profile.weight,
-          height: profile.height,
-          allergies: ["Sulfamides", "Pénicilline"],
-          chronicConditions: profile.conditions,
-          currentTreatments: profile.currentMeds,
-        },
-        rawImages: [],
-        identifiedMedications: [],
-        ragSources: [],
-        pharmacologyAlerts: [],
-        validation: {
-          status: "NEEDS_CLARIFICATION",
-          reasoning: "Validation en attente",
-          checks: {
-            imageConsistency: false,
-            ragEvidenceVerified: false,
-            disclaimerPresent: true,
-            dosageSafety: true,
-          },
-        },
-        executionTrace: [],
-      };
-
-      const orchestrator = new HealthOrchestrator(initialSharedState, (updatedState) => {
+      const orchestrator = new HealthOrchestrator(createInitialSharedState(), (updatedState) => {
         setTraces([...updatedState.executionTrace]);
         setSharedState({ ...updatedState });
       });
@@ -225,6 +237,64 @@ export function App() {
     };
 
     reader.readAsDataURL(file);
+  };
+
+  const handleSelectOrdonnanceFiles = (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const file = files[0];
+    setIsAnalyzingOrdonnance(true);
+    setOrdonnanceMedsAdded(false);
+
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      const dataUrl = reader.result as string;
+      const base64Content = dataUrl.split(",")[1];
+      setOrdonnancePreviewUrl(dataUrl);
+
+      const orchestrator = new HealthOrchestrator(createInitialSharedState(), (updatedState) => {
+        setTraces([...updatedState.executionTrace]);
+        setSharedState({ ...updatedState });
+      });
+
+      const finalState = await orchestrator.executeOrdonnancePipeline(
+        [base64Content],
+        file.type || "image/jpeg"
+      );
+      setSharedState(finalState);
+      setTraces([...finalState.executionTrace]);
+      setIsAnalyzingOrdonnance(false);
+    };
+
+    reader.readAsDataURL(file);
+  };
+
+  const handleRunSampleOrdonnance = async () => {
+    setIsAnalyzingOrdonnance(true);
+    setOrdonnanceMedsAdded(false);
+    setOrdonnancePreviewUrl(null);
+
+    const samplePrescriptionText =
+      "Cabinet Médical Dr. Salma Benjelloun - Médecine Interne | Casablanca | Date: 01/12/2026 | Patient: Ayoub El Kharraf | Rx: 1) Augmentin 1g comprimé (1 cp matin et soir au repas pendant 7 jours) 2) Ibuprofène 400mg comprimé (1 cp si douleur, au milieu des repas, max 3/jour pendant 5 jours) 3) Oméprazole 20mg gélule (1 gélule le matin à jeun pendant 7 jours) | Consignes: Boire beaucoup d'eau et éviter l'aspirine ou tout autre AINS.";
+
+    const orchestrator = new HealthOrchestrator(createInitialSharedState(), (updatedState) => {
+      setTraces([...updatedState.executionTrace]);
+      setSharedState({ ...updatedState });
+    });
+
+    const finalState = await orchestrator.executeOrdonnanceFromText(samplePrescriptionText);
+    setSharedState(finalState);
+    setTraces([...finalState.executionTrace]);
+    setIsAnalyzingOrdonnance(false);
+  };
+
+  const handleAskChatAboutOrdonnance = (ordonnance: OrdonnanceData) => {
+    const medsSummary = ordonnance.medications
+      .map((m) => `${m.commercialName} ${m.dosage} (${m.posology})`)
+      .join(", ");
+    setChatDraft(
+      `Peux-tu m'expliquer simplement mon ordonnance de ${ordonnance.doctorName} contenant : ${medsSummary} ?`
+    );
+    setIsChatOpen(true);
   };
 
   return (
@@ -275,6 +345,16 @@ export function App() {
               }`}
             >
               <Pill size={14} /> {t("Dwak IA")}
+            </button>
+            <button
+              onClick={() => setCurrentTab("ordonnance")}
+              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition flex items-center gap-1.5 ${
+                currentTab === "ordonnance"
+                  ? "bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20"
+                  : "text-slate-400 hover:text-white"
+              }`}
+            >
+              <FileText size={14} /> {t("Ordonnance")}
             </button>
             <button
               onClick={() => setCurrentTab("profil")}
@@ -355,6 +435,23 @@ export function App() {
               </button>
 
               <button
+                onClick={() => setCurrentTab("ordonnance")}
+                className={`flex items-start gap-3 p-3 rounded-2xl text-left transition ${
+                  currentTab === "ordonnance"
+                    ? "bg-emerald-500/15 border border-emerald-500/30 text-emerald-300"
+                    : "hover:bg-slate-800/60 text-slate-300"
+                }`}
+              >
+                <div className="p-2 rounded-xl bg-slate-800 border border-slate-700/60 text-sky-400">
+                  <FileText size={18} />
+                </div>
+                <div>
+                  <div className="font-semibold text-sm">{t("Ordonnance Patient")}</div>
+                  <div className="text-[11px] text-slate-400">{t("Lecture et analyse d'ordonnances")}</div>
+                </div>
+              </button>
+
+              <button
                 onClick={() => setCurrentTab("profil")}
                 className={`flex items-start gap-3 p-3 rounded-2xl text-left transition ${
                   currentTab === "profil"
@@ -429,8 +526,8 @@ export function App() {
               )}
 
               {/* Service Cards Grid (Matching the User's Screenshot Design) */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {/* Card 1: Profil M?dical */}
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                {/* Card 1: Profil Médical */}
                 <div
                   onClick={() => setCurrentTab("profil")}
                   className="group rounded-3xl border border-white/[0.08] bg-slate-900/50 hover:bg-slate-900/80 p-6 backdrop-blur-xl transition cursor-pointer shadow-lg hover:border-purple-500/40"
@@ -439,10 +536,10 @@ export function App() {
                     <UserCheck size={24} />
                   </div>
                   <h3 className="text-lg font-bold text-white group-hover:text-purple-300 transition">
-                    {t("Profil M?dical")}
+                    {t("Profil Médical")}
                   </h3>
                   <p className="text-xs text-slate-400 mt-2 leading-relaxed">
-                    {t("Dossier patient, ant?c?dents et traitements")}
+                    {t("Dossier patient, antécédents et traitements")}
                   </p>
                   <div className="mt-4 flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
                     <span>{t("Ouvrir le service")}</span>
@@ -470,7 +567,25 @@ export function App() {
                   </div>
                 </div>
 
-
+                {/* Card 3: Ordonnance du Patient */}
+                <div
+                  onClick={() => setCurrentTab("ordonnance")}
+                  className="group rounded-3xl border border-white/[0.08] bg-slate-900/50 hover:bg-slate-900/80 p-6 backdrop-blur-xl transition cursor-pointer shadow-lg hover:border-sky-500/40"
+                >
+                  <div className="w-12 h-12 rounded-2xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-400 mb-4 group-hover:scale-105 transition">
+                    <FileText size={24} />
+                  </div>
+                  <h3 className="text-lg font-bold text-white group-hover:text-sky-300 transition">
+                    {t("Ordonnance du Patient")}
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-2 leading-relaxed">
+                    {t("Importez une ordonnance médicale pour extraire le médecin, les médicaments, les dosages, les consignes et vérifier les interactions.")}
+                  </p>
+                  <div className="mt-4 flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+                    <span>{t("Ouvrir le service")}</span>
+                    <ArrowRight size={14} className="group-hover:translate-x-1 transition" />
+                  </div>
+                </div>
               </div>
 
 
@@ -541,39 +656,105 @@ export function App() {
                     </article>
                   </div>
 
-                  {sharedState.multilingualOutput?.darija.instructions && (
-                    <div className="mt-4 flex flex-col gap-4 rounded-2xl border border-violet-500/30 bg-violet-950/30 p-5 lg:flex-row lg:items-center lg:justify-between">
-                      <div className="min-w-0 flex-1" dir="rtl">
-                        <h3 className="mb-2 text-sm font-bold text-violet-300" dir="ltr">الشرح بالدارجة المغربية (Agent de Génération)</h3>
-                        <p className="text-lg font-semibold leading-relaxed text-white">{sharedState.multilingualOutput.darija.instructions}</p>
+                  {sharedState.multilingualOutput && (() => {
+                    const selectedOutput =
+                      sharedState.multilingualOutput[explanationLang] ||
+                      sharedState.multilingualOutput.darija;
+                    const darijaAudioText =
+                      sharedState.multilingualOutput.darija?.instructions ||
+                      selectedOutput?.instructions ||
+                      "";
+                    const titleByLang = {
+                      darija: "الشرح بالدارجة المغربية (Agent de Génération)",
+                      fr: "Explication en Français (Agent de Génération)",
+                      en: "Explanation in English (Generation Agent)",
+                    } as const;
+
+                    return (
+                      <div className="mt-4 rounded-2xl border border-violet-500/30 bg-violet-950/30 p-5 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-violet-500/20 pb-3" dir="ltr">
+                          <h3 className="text-sm font-bold text-violet-300">
+                            {titleByLang[explanationLang]}
+                          </h3>
+
+                          {/* Sélecteur de langue de restitution */}
+                          <div
+                            className="inline-flex items-center gap-1 rounded-xl border border-violet-500/30 bg-slate-950/80 p-1"
+                            role="group"
+                            aria-label="Choisir la langue d'explication"
+                          >
+                            <Languages size={14} className="ml-1.5 mr-0.5 text-violet-300" />
+                            {(
+                              [
+                                { id: "darija", label: "الدارجة" },
+                                { id: "fr", label: "FR" },
+                                { id: "en", label: "EN" },
+                              ] as const
+                            ).map((option) => (
+                              <button
+                                key={option.id}
+                                type="button"
+                                onClick={() => setExplanationLang(option.id)}
+                                className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                                  explanationLang === option.id
+                                    ? "bg-violet-500 text-white shadow-sm shadow-violet-500/30"
+                                    : "text-slate-400 hover:bg-slate-800 hover:text-white"
+                                }`}
+                              >
+                                {option.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                          <div
+                            className="min-w-0 flex-1 space-y-2"
+                            dir={explanationLang === "darija" ? "rtl" : "ltr"}
+                          >
+                            {selectedOutput?.summary && (
+                              <p className="text-sm font-medium text-violet-200/90">
+                                {selectedOutput.summary}
+                              </p>
+                            )}
+                            <p className="text-lg font-semibold leading-relaxed text-white">
+                              {selectedOutput?.instructions}
+                            </p>
+                            {selectedOutput?.risks && (
+                              <p className="text-xs leading-relaxed text-amber-200/90">
+                                {selectedOutput.risks}
+                              </p>
+                            )}
+                            {selectedOutput?.disclaimer && (
+                              <p className="text-[11px] text-slate-400">
+                                ⚠️ {selectedOutput.disclaimer}
+                              </p>
+                            )}
+                          </div>
+
+                          {darijaAudioText && (
+                            <div className="shrink-0" dir="ltr">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleSpeak(darijaAudioText)}
+                                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 px-5 py-3 font-bold text-white shadow-lg shadow-indigo-900/30 transition hover:brightness-110"
+                              >
+                                <Volume2 size={18} />{" "}
+                                {isDarijaSpeaking
+                                  ? "Arrêter la lecture"
+                                  : "Écouter en Darija (Agent Vocal)"}
+                              </button>
+                              {voiceMessage && (
+                                <p role="status" className="mt-2 max-w-64 text-xs text-amber-300">
+                                  {voiceMessage}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </div>
-                      <div className="shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (isDarijaSpeaking) {
-                              VoiceAgent.stop();
-                              setIsDarijaSpeaking(false);
-                              return;
-                            }
-                            setVoiceMessage("");
-                            VoiceAgent.speak(sharedState.multilingualOutput?.darija.instructions || "", {
-                              onStart: () => setIsDarijaSpeaking(true),
-                              onEnd: () => setIsDarijaSpeaking(false),
-                              onError: (errorMessage) => {
-                                setIsDarijaSpeaking(false);
-                                setVoiceMessage(errorMessage);
-                              },
-                            });
-                          }}
-                          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 px-5 py-3 font-bold text-white shadow-lg shadow-indigo-900/30 transition hover:brightness-110"
-                        >
-                          <Volume2 size={18} /> {isDarijaSpeaking ? "Arrêter la lecture" : "Écouter (Agent Vocal)"}
-                        </button>
-                        {voiceMessage && <p role="status" className="mt-2 max-w-64 text-xs text-amber-300">{voiceMessage}</p>}
-                      </div>
-                    </div>
-                  )}
+                    );
+                  })()}
                 </section>
               )}
 
@@ -596,6 +777,29 @@ export function App() {
 
 
             </div>
+          )}
+
+          {/* TAB 2B: ORDONNANCE PATIENT */}
+          {currentTab === "ordonnance" && (
+            <OrdonnanceView
+              onSelectOrdonnanceFiles={handleSelectOrdonnanceFiles}
+              onRunSampleOrdonnance={handleRunSampleOrdonnance}
+              onAskChatAboutOrdonnance={handleAskChatAboutOrdonnance}
+              isAnalyzing={isAnalyzingOrdonnance}
+              previewUrl={ordonnancePreviewUrl}
+              sharedState={sharedState}
+              traces={traces}
+              tracePanelOpen={tracePanelOpen}
+              onToggleTracePanel={() => setTracePanelOpen(!tracePanelOpen)}
+              explanationLang={explanationLang}
+              onChangeExplanationLang={setExplanationLang}
+              isDarijaSpeaking={isDarijaSpeaking}
+              onToggleSpeak={handleToggleSpeak}
+              voiceMessage={voiceMessage}
+              onAddMedsToTracker={handleAddMedsToTracker}
+              medsAddedToTracker={ordonnanceMedsAdded}
+              t={t}
+            />
           )}
 
           {/* TAB 3: PROFIL MEDICAL */}
@@ -693,161 +897,6 @@ export function App() {
                     ))}
                   </div>
                 </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 4: DIAGNOSTIC & TRIAGE IA */}
-          {currentTab === "diagnostic" && (
-            <div className="space-y-6">
-              <div className="rounded-3xl border border-white/[0.08] bg-slate-900/60 p-6 backdrop-blur-xl">
-                  <span className="text-xs font-bold text-cyan-400 uppercase tracking-wider">
-                  {t("TRIAGE & CLINIQUE")}
-                </span>
-                <h2 className="text-2xl font-bold text-white mt-1">{t("Diagnostic Clinique & Triage IA")}</h2>
-                <p className="text-xs text-slate-400 mt-1">
-                  {t("Évaluation préliminaire des symptômes, analyse de signes cutanés et calcul de gravité clinique.")}
-                </p>
-              </div>
-
-              <div className="p-6 rounded-3xl border border-white/[0.08] bg-slate-900/40 space-y-4">
-                <label className="block text-sm font-semibold text-slate-200">
-                  {t("Décrivez vos symptômes ou posez une question médicale :")}
-                </label>
-                <textarea
-                  rows={4}
-                  value={symptomInput}
-                  onChange={(e) => setSymptomInput(e.target.value)}
-                  placeholder={t("Exemple: J'ai de la fièvre (38.5°C) depuis 2 jours avec maux de tête et toux sèche...")}
-                  className="w-full p-4 rounded-2xl bg-slate-950 border border-slate-800 text-sm text-white focus:border-cyan-500 placeholder:text-slate-600"
-                />
-
-                <div className="flex justify-between items-center pt-2">
-                  <button
-                    onClick={() => setVoiceModalOpen(true)}
-                    className="flex items-center gap-2 text-xs font-semibold text-indigo-400 hover:text-indigo-300"
-                  >
-                    <Volume2 size={16} /> Dicter en Darija
-                  </button>
-
-                  <button
-                    onClick={handleRunDiagnostic}
-                    disabled={isDiagnosing || !symptomInput.trim()}
-                    className="px-6 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 font-bold text-xs transition shadow-lg shadow-cyan-500/20 flex items-center gap-2"
-                  >
-                    {isDiagnosing ? (
-                      <>
-                        <Loader2 size={14} className="animate-spin" />
-                        <span>{t("Agents en cours d'analyse...")}</span>
-                      </>
-                    ) : (
-                      <span>{t("Lancer l'analyse des Agents")}</span>
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {/* Diagnostic Results Card if present */}
-              {diagnosticData && (
-                <div className="p-6 rounded-3xl border border-cyan-500/30 bg-slate-900/80 backdrop-blur-xl space-y-4 animate-in fade-in duration-300">
-                  <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-                    <span className="text-xs font-bold text-cyan-400 uppercase">
-                      Résultat de l'analyse clinique & triage
-                    </span>
-                    <span
-                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                        diagnosticData.urgency === "critical"
-                          ? "bg-rose-500/20 text-rose-400 border border-rose-500/30"
-                          : diagnosticData.urgency === "high"
-                          ? "bg-amber-500/20 text-amber-400 border border-amber-500/30"
-                          : "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
-                      }`}
-                    >
-                      Urgence : {diagnosticData.urgency.toUpperCase()}
-                    </span>
-                  </div>
-
-                  <div>
-                    <h4 className="text-sm font-bold text-white mb-1">{t("Résumé Médical :")}</h4>
-                    <p className="text-xs text-slate-300 leading-relaxed">{diagnosticData.summary}</p>
-                  </div>
-
-                  {/* Restitution en Darija marocaine */}
-                  <div className="p-4 rounded-2xl bg-indigo-950/40 border border-indigo-500/30">
-                    <div className="flex items-center justify-between text-xs font-bold text-indigo-300 mb-1.5">
-                      <span>الشرح بالدارجة المغربية (Agent Darija) :</span>
-                      <button
-                        onClick={() => setVoiceModalOpen(true)}
-                        className="text-[11px] text-emerald-400 flex items-center gap-1 hover:underline"
-                      >
-                        <Volume2 size={13} /> Écouter
-                      </button>
-                    </div>
-                    <p className="text-sm font-semibold text-white leading-relaxed" dir="rtl">
-                      {diagnosticData.darija_explanation}
-                    </p>
-                  </div>
-
-                  {/* Actions suggérées */}
-                  {diagnosticData.suggested_actions?.length > 0 && (
-                    <div>
-                      <h4 className="text-xs font-bold text-slate-300 mb-1.5">{t("Actions recommandées :")}</h4>
-                      <ul className="list-disc list-inside text-xs text-slate-400 space-y-1">
-                        {diagnosticData.suggested_actions.map((act, i) => (
-                          <li key={i}>{act}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  <div className="pt-2 text-[11px] text-amber-400/90 font-medium">
-                    ⚠️ {diagnosticData.disclaimer}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* TAB 6: URGENCES & GARDE */}
-          {currentTab === "urgences" && (
-            <div className="space-y-6">
-              <div className="rounded-3xl border border-white/[0.08] bg-slate-900/60 p-6 backdrop-blur-xl">
-                <span className="text-xs font-bold text-rose-400 uppercase tracking-wider">
-                  {t("URGENCES NATIONALES (MAROC)")}
-                </span>
-                <h2 className="text-2xl font-bold text-white mt-1">{t("Urgences Médicales & Garde")}</h2>
-                <p className="text-xs text-slate-400 mt-1">
-                  {t("En cas d'urgence vitale, contactez immédiatement les services officiels marocains.")}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <a
-                  href="tel:141"
-                  className="p-5 rounded-2xl bg-rose-500/10 border border-rose-500/30 hover:bg-rose-500/20 transition text-center group"
-                >
-                  <div className="text-3xl font-extrabold text-rose-400 group-hover:scale-110 transition">141</div>
-                  <div className="text-sm font-bold text-white mt-1">{t("SAMU / Urgences Médicales")}</div>
-                  <div className="text-[11px] text-slate-400 mt-1">{t("Assistance médicale d'urgence")}</div>
-                </a>
-
-                <a
-                  href="tel:15"
-                  className="p-5 rounded-2xl bg-rose-500/10 border border-rose-500/30 hover:bg-rose-500/20 transition text-center group"
-                >
-                  <div className="text-3xl font-extrabold text-rose-400 group-hover:scale-110 transition">15</div>
-                  <div className="text-sm font-bold text-white mt-1">{t("Protection Civile (Pompiers)")}</div>
-                  <div className="text-[11px] text-slate-400 mt-1">{t("Accident ou secours d'urgence")}</div>
-                </a>
-
-                <a
-                  href="tel:19"
-                  className="p-5 rounded-2xl bg-rose-500/10 border border-rose-500/30 hover:bg-rose-500/20 transition text-center group"
-                >
-                  <div className="text-3xl font-extrabold text-rose-400 group-hover:scale-110 transition">19</div>
-                  <div className="text-sm font-bold text-white mt-1">{t("Police Secours")}</div>
-                  <div className="text-[11px] text-slate-400 mt-1">{t("Sécurité en milieu urbain")}</div>
-                </a>
               </div>
             </div>
           )}

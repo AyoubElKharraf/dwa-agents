@@ -83,6 +83,26 @@ export interface PatientMedicalProfile {
   currentTreatments: string[];
 }
 
+export interface OrdonnanceMedication {
+  commercialName: string;
+  dci: string;
+  dosage: string;
+  form: string;
+  posology: string;
+  duration: string;
+}
+
+export interface OrdonnanceData {
+  doctorName: string;
+  doctorSpecialty?: string;
+  establishment?: string;
+  prescriptionDate?: string;
+  patientName?: string;
+  medications: OrdonnanceMedication[];
+  essentialInfo: string[];
+  rawNotes?: string;
+}
+
 /**
  * MÉMOIRE PARTAGÉE CENTRALE (SharedState)
  * Accessible, enrichie et auditée tout au long du cycle de vie de la requête.
@@ -99,6 +119,7 @@ export interface SharedState {
   ocrRawText?: string;
   ocrConfidence?: number;
 
+  ordonnanceData?: OrdonnanceData;
   identifiedMedications: MedicationItem[];
   ragSources: RagEvidenceSource[];
   pharmacologyAlerts: PharmacologyAlert[];
