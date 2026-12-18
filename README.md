@@ -189,30 +189,35 @@ dwa-agents/
 
 ### Prérequis
 * Node.js (version 18+)
-* Clé API Coarena Model (ou compatible OpenAI/Anthropic) : configurée par défaut avec `gemini-3-8-flash`.
+* Clé API **Anthropic Claude** (`claude-sonnet-4-6`) : copier `demo-agent-sante/.env.example` vers `demo-agent-sante/.env.local` et renseigner `ANTHROPIC_API_KEY` (jamais préfixée par `VITE_`, lue uniquement côté proxy serveur `/api/claude`).
 
-### Lancement de l'Application Interactive
+### Lancement & Vérification Qualité
 ```bash
 # Se positionner dans le dossier de l'application
 cd "agent_multimodal_sante/demo-agent-sante"
 
 # Installer les dépendances
-npm install
+npm ci
+
+# Vérifications TypeScript, ESLint et Build
+npx tsc --noEmit
+npm run lint
+npm run build
 
 # Lancer le serveur de développement Vite
 npm run dev
 ```
 👉 Ouvrez votre navigateur sur **`http://localhost:5173`**.
 
-### Lancement du Banc de Test Automatisé (Validation de tous les agents)
-Pour exécuter le scénario clinique de test en ligne de commande :
-```bash
-node test-agents.mjs
-```
+---
+
+## 🔒 8. Confidentialité, Données Fictives & Conformité (RGPD / Loi 09-08)
+* **Données de démonstration fictives :** Les profils patients, ordonnances d'exemple et numéros d'urgence présents par défaut sont purement fictifs.
+* **Architecture Prototype vs Production :** Le stockage dans `localStorage` et le proxy Vite `/api/claude` sont destinés au prototype de démonstration. Une mise en production hospitalière requiert un stockage chiffré au repos, un contrôle d'accès (RBAC), un journal d'audit serveur et un proxy Edge Function authentifié (`backend_proxy/claude-edge-function.ts`) conformes au **RGPD** et à la **Loi marocaine 09-08**.
 
 ---
 
-## 👥 8. Auteurs & Cadre Académique
+## 👥 9. Auteurs & Cadre Académique
 * **Programme :** Master en Ingénierie Informatique (M2I) — Semestre 3
 * **Module :** Module 7 — Automatisation IA & Systèmes Multi-Agents
 * **Projet :** Sujet 2 — Système Multi-Agents Médical Multimodal (Darija, FR, EN)
