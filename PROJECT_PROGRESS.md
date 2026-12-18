@@ -2,9 +2,16 @@
 
 Ce document recense l'etat actuel du site. Ajouter une nouvelle entree datee a chaque seance de travail.
 
-Derniere mise a jour : 28 novembre 2026
+Derniere mise a jour : 18 decembre 2026
 
 ## Realise
+
+- Migration complete vers l'API Anthropic Claude (`claude-sonnet-4-6`) via le proxy serveur Vite `/api/claude` (`.env.local` protege par `.gitignore`).
+- **Dwak IA** : scan multi-images avec detection automatique du `mimeType`, bandeau sticky en haut avec bouton `Reinitialiser / Nouveau scan`, selection synchronisee par medicament, cartes `Agent de Generation` et `Agent Vocal` dediees par medicament, alerte danger avec question « Deja pris ? » et declenchement SOS Urgence (`141` + contact proche).
+- **Ordonnance Patient** : blocs 1 et 2 conserves, bloc 3 remplace par `MedicationExpiryTrackerBar` (suivi temps reel, chrono `HH:MM:SS`, vitesses `1x / 1h/s / 1j/s`, `Simuler J-1`, `Simuler Fin`, fallback API) + cloche de notifications globale dans le header.
+- **Profil Medical** : formulaire clinique complet (nom, age, sexe, grossesse/allaitement conditionnel, DFG/fonction renale, fonction hepatique, traitements en cours, allergies separees des pathologies, accordeon informations complementaires, tracabilite) + import PDF/Image avec cache multilingue (`fr`, `ar`, `en`).
+- **Modale Vocale (`AUDIO`)** : capture vocale reelle (`SpeechRecognition` avec fallback `ar-SA`/`fr-FR`), champ texte de secours, reponse IA contextuelle avec scripts synchronises `الدارجة | FR | EN`, et arret vocal instantane (`VoiceAgent.stop()`).
+- **i18n Global (`FR / AR / EN`)** : `LanguageContext` + `src/i18n/translations.ts` avec persistance `localStorage`, bascule `dir="rtl"`/`dir="ltr"` sur `<html>` et isolation `dir="ltr"` des valeurs techniques.
 
 - Navigation principale avec Accueil Sante, Dwak IA et Profil Medical.
 - Retrait de la carte Urgences SOS de l'accueil et de l'ancien bandeau principal de l'accueil.

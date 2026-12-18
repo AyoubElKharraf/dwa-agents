@@ -1,3 +1,5 @@
+import { callClaude } from "../../services/claudeService";
+
 export interface RawOcrResult {
   rawText: string;
   confidenceScore: number;
@@ -5,17 +7,13 @@ export interface RawOcrResult {
   imageQuality: "optimal" | "acceptable" | "poor";
 }
 
-const COARENA_API_KEY = "coa_43ad3b0c9896807241edbd1235e8fe4b";
-const COARENA_BASE_URL = "https://coarena.ai/api/v1/chat/completions";
-const MODEL = "gemini-3-8-flash";
-
 /**
  * AGENT 1 : VISION & OCR
- * Mission : Analyse optique brute des photographies de boîtes, plaquettes ou ordonnances.
+ * Mission : Analyse optique brute des photographies de boîtes, plaquettes ou ordonnances via Claude Vision.
  */
 export class VisionOcrAgent {
   public static async analyzeImage(
-    base64Image: string,
+    imageInput: string,
     mode: "medication" | "ordonnance" = "medication",
     mimeType: string = "image/jpeg"
   ): Promise<RawOcrResult> {
@@ -24,32 +22,33 @@ export class VisionOcrAgent {
         ? "Tu es un Agent Vision & OCR spécialisé dans la lecture d'ordonnances médicales (manuscrites ou imprimées, marocaines ou françaises). Transcris fidèlement tout le texte visible : en-tête du médecin/cabinet, spécialité, date, nom du patient si présent, chaque ligne de médicament (nom, dosage, forme, posologie, durée) et toutes les recommandations ou examens mentionnés."
         : "Extrais l'intégralité du texte brut visible sur cette boîte ou ordonnance de médicament. Précise le nom, les dosages, la forme et les mentions de laboratoire.";
 
-    try {
-      const response = await fetch(COARENA_BASE_URL, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${COARENA_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: MODEL,
-          messages: [
-            {
-              role: "user",
-              content: [
-                { type: "text", text: prompt },
-                {
-                  type: "image_url",
-                  image_url: { url: `data:${mimeType};base64,${base64Image}` },
-                },
-              ],
-            },
-          ],
-        }),
-      });
+    // Auto-détecter le mimeType exact si une data URL complète est fournie
+    let resolvedMime = mimeType || "image/jpeg";
+    let base64Image = imageInput;
+    const dataUrlMatch = imageInput.match(/^data:(image\/[^;]+);base64,(.+)$/);
+    if (dataUrlMatch) {
+      resolvedMime = dataUrlMatch[1];
+      base64Image = dataUrlMatch[2];
+    }
 
-      const data = await response.json();
-      const content = data.choices?.[0]?.message?.content || "";
+    try {
+      const content = await callClaude(
+        [
+          {
+            role: "user",
+            content: [
+              {
+                type: "image",
+                source: { type: "base64", media_type: resolvedMime, data: base64Image },
+              },
+              { type: "text", text: prompt },
+            ],
+          },
+        ],
+        undefined,
+        "claude-sonnet-4-6",
+        1024
+      );
 
       return {
         rawText: content,

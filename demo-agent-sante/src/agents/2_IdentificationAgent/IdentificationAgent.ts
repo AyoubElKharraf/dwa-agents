@@ -1,62 +1,63 @@
+import { callClaude } from "../../services/claudeService";
 import type { MedicationItem, OrdonnanceData } from "../../types/agentTypes";
-
-const COARENA_API_KEY = "coa_43ad3b0c9896807241edbd1235e8fe4b";
-const COARENA_BASE_URL = "https://coarena.ai/api/v1/chat/completions";
-const MODEL = "gemini-3-8-flash";
 
 /**
  * AGENT 2 : IDENTIFICATION & NORMALISATION PHARMACEUTIQUE
  * Mission : Transformer le texte brut OCR en structure pharmaceutique normalisée (DCI, dosage, forme)
- * ou en ordonnance structurée (médecin, médicaments, informations essentielles).
+ * ou en ordonnance structurée (médecin, médicaments, informations essentielles) via Claude.
  */
 export class IdentificationAgent {
   private static async callJsonPrompt<T>(prompt: string): Promise<T> {
-    const response = await fetch(COARENA_BASE_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${COARENA_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [{ role: "user", content: prompt }],
-        response_format: { type: "json_object" },
-      }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`Identification API error: ${response.status}`);
-    }
-    const resData = await response.json();
-    return JSON.parse(resData.choices?.[0]?.message?.content || "{}") as T;
+    const text = await callClaude(
+      [{ role: "user", content: prompt }],
+      "Tu es un assistant pharmaceutique strict. Réponds uniquement avec du JSON valide, sans texte ni balises markdown autour.",
+      "claude-sonnet-4-6",
+      2048
+    );
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    const cleaned = jsonMatch ? jsonMatch[0] : text.trim();
+    return JSON.parse(cleaned || "{}") as T;
   }
 
   public static async identify(rawOcrText: string): Promise<MedicationItem[]> {
-    const prompt = `À partir de ce texte brut extrait d'une boîte ou ordonnance :
+    const prompt = `À partir de ce texte brut extrait d'une ou plusieurs boîtes de médicaments ou ordonnance :
 "${rawOcrText}"
-Extrais et normalise en JSON strict :
+Extrais TOUS les médicaments présents et normalise-les en JSON strict :
 {
-  "commercialName": string,
-  "dci": string (Dénomination Commune Internationale exacte),
-  "dosage": string,
-  "form": string,
-  "detectedInstructions": string
+  "medications": [
+    {
+      "commercialName": string,
+      "dci": string (Dénomination Commune Internationale exacte),
+      "dosage": string,
+      "form": string,
+      "detectedInstructions": string
+    }
+  ]
 }`;
 
     try {
-      const parsed = await this.callJsonPrompt<Partial<MedicationItem>>(prompt);
+      const parsed = await this.callJsonPrompt<{
+        medications?: Partial<MedicationItem>[];
+        commercialName?: string;
+        dci?: string;
+        dosage?: string;
+        form?: string;
+        detectedInstructions?: string;
+      }>(prompt);
 
-      return [
-        {
-          id: `med-${Date.now()}`,
-          commercialName: parsed.commercialName || "Médicament identifié",
-          dci: parsed.dci || "Substance active",
-          dosage: parsed.dosage || "Standard",
-          form: parsed.form || "Comprimé",
-          detectedInstructions: parsed.detectedInstructions || "Respecter la prescription médicale",
-          confidenceScore: 0.96,
-        },
-      ];
+      const list = Array.isArray(parsed.medications) && parsed.medications.length > 0
+        ? parsed.medications
+        : [parsed];
+
+      return list.map((item, idx) => ({
+        id: `med-${Date.now()}-${idx}`,
+        commercialName: item.commercialName || "Médicament identifié",
+        dci: item.dci || "Substance active",
+        dosage: item.dosage || "Standard",
+        form: item.form || "Comprimé",
+        detectedInstructions: item.detectedInstructions || "Respecter la prescription médicale",
+        confidenceScore: 0.96,
+      }));
     } catch {
       return [
         {
@@ -81,7 +82,7 @@ Extrais et normalise en JSON strict :
   ): Promise<{ ordonnance: OrdonnanceData; medications: MedicationItem[] }> {
     const prompt = `Tu es un Agent d'Identification Pharmaceutique spécialisé dans l'extraction d'ordonnances médicales.
 À partir de ce texte OCR issu d'une ordonnance :
-"${rawOcrText}"
+${JSON.stringify(rawOcrText)}
 
 Extrais et structure strictement en JSON :
 {

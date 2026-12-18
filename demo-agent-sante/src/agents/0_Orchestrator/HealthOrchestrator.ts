@@ -66,7 +66,7 @@ export class HealthOrchestrator {
 
     // 5. Agent de Validation
     this.addTrace("Agent de Validation", "Contrôle qualité & anti-hallucination", "Audit des sources et cohérence globale");
-    const val = ValidationAgent.validate(meds, ragSources, this.state.ocrConfidence);
+    const val = await ValidationAgent.validate(meds, ragSources, this.state.ocrConfidence);
     this.state.validation = val;
     this.addTrace(
       "Agent de Validation",
@@ -108,15 +108,22 @@ export class HealthOrchestrator {
     );
 
     try {
-      // 1. Agent Vision & OCR
-      this.addTrace("Agent Vision & OCR", "Analyse d'image & extraction optique", "Prétraitement multi-angles");
-      const ocrRes = await VisionOcrAgent.analyzeImage(base64Images[0] || "", "medication");
-      this.state.ocrRawText = ocrRes.rawText;
-      this.state.ocrConfidence = ocrRes.confidenceScore;
+      // 1. Agent Vision & OCR (multi-images)
+      this.addTrace("Agent Vision & OCR", "Analyse d'image & extraction optique", `Analyse de ${base64Images.length} image(s)`);
+      const imagesToAnalyze = base64Images.length > 0 ? base64Images : [""];
+      const ocrResults = await Promise.all(
+        imagesToAnalyze.map((img) => VisionOcrAgent.analyzeImage(img, "medication"))
+      );
+      this.state.ocrRawText = ocrResults
+        .map((r, i) => `[Image ${i + 1}] ${r.rawText}`)
+        .join("\n");
+      const avgConfidence =
+        ocrResults.reduce((sum, r) => sum + r.confidenceScore, 0) / ocrResults.length;
+      this.state.ocrConfidence = avgConfidence;
       this.addTrace(
         "Agent Vision & OCR",
         "Extraction OCR terminée",
-        `Score confiance : ${(ocrRes.confidenceScore * 100).toFixed(0)}%`
+        `Score confiance : ${(avgConfidence * 100).toFixed(0)}%`
       );
 
       // 2. Agent d'Identification
@@ -125,13 +132,13 @@ export class HealthOrchestrator {
       this.state.identifiedMedications = meds;
       this.addTrace(
         "Agent d'Identification",
-        "Médicament normalisé",
-        `${meds[0]?.commercialName} • DCI: ${meds[0]?.dci} (${meds[0]?.dosage})`
+        `${meds.length} médicament(s) normalisé(s)`,
+        meds.map((m) => `${m.commercialName} (${m.dosage})`).join(" • ")
       );
 
       await this.runClinicalEvaluationPipeline(meds);
-    } catch (err: any) {
-      this.addTrace("Orchestrateur", "Erreur rencontrée", err?.message || "Erreur interne", "error");
+    } catch (err: unknown) {
+      this.addTrace("Orchestrateur", "Erreur rencontrée", err instanceof Error ? err.message : "Erreur interne", "error");
     }
 
     return this.state;
@@ -179,8 +186,8 @@ export class HealthOrchestrator {
       );
 
       await this.runClinicalEvaluationPipeline(medsOrFallback(medications));
-    } catch (err: any) {
-      this.addTrace("Orchestrateur", "Erreur analyse ordonnance", err?.message || "Erreur interne", "error");
+    } catch (err: unknown) {
+      this.addTrace("Orchestrateur", "Erreur analyse ordonnance", err instanceof Error ? err.message : "Erreur interne", "error");
     }
 
     return this.state;
@@ -217,8 +224,8 @@ export class HealthOrchestrator {
       );
 
       await this.runClinicalEvaluationPipeline(medsOrFallback(medications));
-    } catch (err: any) {
-      this.addTrace("Orchestrateur", "Erreur analyse ordonnance", err?.message || "Erreur interne", "error");
+    } catch (err: unknown) {
+      this.addTrace("Orchestrateur", "Erreur analyse ordonnance", err instanceof Error ? err.message : "Erreur interne", "error");
     }
 
     return this.state;

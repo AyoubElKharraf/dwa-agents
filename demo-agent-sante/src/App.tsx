@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   HeartPulse,
   Activity,
@@ -17,16 +17,23 @@ import {
   MessageCircle,
   Send,
   X,
+  Bell,
+  CheckCheck,
+  Trash2,
 } from "lucide-react";
 import { ScanModal } from "./components/ScanModal";
 import { ArabicVoiceModal } from "./components/ArabicVoiceModal";
 import { ExecutionTracePanel } from "./components/ExecutionTracePanel";
 import { OrdonnanceView } from "./components/OrdonnanceView";
 import { runMedicalChat } from "./services/agentService";
+import { callClaude } from "./services/claudeService";
+import type { MedicationNotification } from "./services/medicationTrackerService";
 import { HealthOrchestrator } from "./agents/0_Orchestrator/HealthOrchestrator";
 import { VoiceAgent } from "./agents/7_VoiceAgent/VoiceAgent";
 import type { SharedState, AgentTraceStep, MedicationItem, OrdonnanceData } from "./types/agentTypes";
 import { translateUi, type UiLanguage } from "./uiTranslations";
+import { useLanguage } from "./i18n/LanguageContext";
+import type { AppLang } from "./i18n/translations";
 
 // Definition of views in Health Hub
 type HealthTab =
@@ -57,27 +64,325 @@ function getChatResponseLanguage(message: string, selectedLanguage: UiLanguage):
 }
 export function App() {
   const [currentTab, setCurrentTab] = useState<HealthTab>("accueil");
-  const [lang, setLang] = useState<UiLanguage>("FR");
-  const t = (text: string) => translateUi(text, lang);
+  const { lang: appLang, setLang: setAppLang, t: tI18n } = useLanguage();
+  const lang: UiLanguage = appLang === "ar" ? "AR" : appLang === "en" ? "EN" : "FR";
+  const setLang = (next: UiLanguage) => {
+    const nextAppLang = next.toLowerCase() as AppLang;
+    setAppLang(nextAppLang);
+    setExplanationLang(nextAppLang === "ar" ? "darija" : nextAppLang);
+    setProfile((prev) => {
+      const loc = prev.localized?.[nextAppLang];
+      if (!loc) return prev;
+      return {
+        ...prev,
+        ...(loc.fullName ? { fullName: loc.fullName } : {}),
+        ...(loc.emergencyContact ? { emergencyContact: loc.emergencyContact } : {}),
+        ...(loc.doctorNotes ? { doctorNotes: loc.doctorNotes } : {}),
+        ...(loc.conditions ? { conditions: loc.conditions } : {}),
+        ...(loc.allergies ? { allergies: loc.allergies } : {}),
+        ...(loc.currentMeds ? { currentMeds: loc.currentMeds } : {}),
+      };
+    });
+  };
+  const t = (text: string) => {
+    const fromI18n = tI18n(text);
+    return fromI18n !== text || appLang === "fr" ? fromI18n : translateUi(text, lang);
+  };
 
   // Modals
   const [scanModalOpen, setScanModalOpen] = useState(false);
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
   const [isDarijaSpeaking, setIsDarijaSpeaking] = useState(false);
+  const [speakingMedId, setSpeakingMedId] = useState<string | null>(null);
+  const [selectedMedicationId, setSelectedMedicationId] = useState<string | null>(null);
+  const [showAllMedGen, setShowAllMedGen] = useState(false);
+  const [alreadyTakenDanger, setAlreadyTakenDanger] = useState<boolean | null>(null);
+  const [sosTriggered, setSosTriggered] = useState(false);
   const [voiceMessage, setVoiceMessage] = useState("");
   const [selectedFileCount, setSelectedFileCount] = useState(0);
 
+  // Notifications temps réel (Suivi de traitement & Expiration)
+  const [notifications, setNotifications] = useState<MedicationNotification[]>(() => {
+    try {
+      const saved = localStorage.getItem("marocpulse_notifications");
+      return saved ? (JSON.parse(saved) as MedicationNotification[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [browserNotifEnabled, setBrowserNotifEnabled] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("marocpulse_notifications", JSON.stringify(notifications));
+    } catch {
+      // ignore
+    }
+  }, [notifications]);
+
+
+  const handleEmitNotification = (notif: MedicationNotification) => {
+    setNotifications((prev) => [notif, ...prev].slice(0, 50));
+    if (
+      browserNotifEnabled &&
+      typeof window !== "undefined" &&
+      "Notification" in window &&
+      Notification.permission === "granted"
+    ) {
+      new Notification(`MarocPulse • ${notif.type}`, { body: notif.message });
+    }
+  };
+
+  const unreadNotifCount = notifications.filter((n) => !n.read).length;
+
   // Reminders config
 
-  // Patient Profile state
-  const [profile, setProfile] = useState({
-    bloodType: "O+",
-    emergencyContact: "Yasmine Benali • +212 661 553 901",
-    weight: "72",
-    height: "178",
-    conditions: ["Hypertension artérielle légère", "Allergie aux sulfamides"],
-    currentMeds: ["Augmentin 1g (matin/soir)", "Doliprane 1000mg (si besoin)"],
+  // Patient Profile state (persisted in localStorage as shared patient database)
+  type PatientDbProfile = {
+    fullName: string;
+    age: string;
+    sex: "M" | "F";
+    bloodType: string;
+    emergencyContact: string;
+    weight: string;
+    height: string;
+    renalFunction: string;
+    hepaticFunction: string;
+    pregnancyStatus: boolean;
+    doctorNotes: string;
+    conditions: string[];
+    allergies: string[];
+    currentMeds: string[];
+    birthDate?: string;
+    city?: string;
+    insurance?: string;
+    treatingDoctor?: string;
+    bloodPressure?: string;
+    hba1c?: string;
+    updatedAt?: string;
+    dataSource?: "Déclaré par patient" | "Importé depuis document";
+    localized?: Partial<
+      Record<
+        AppLang,
+        {
+          fullName?: string;
+          emergencyContact?: string;
+          doctorNotes?: string;
+          conditions?: string[];
+          allergies?: string[];
+          currentMeds?: string[];
+        }
+      >
+    >;
+  };
+  const [newMedInput, setNewMedInput] = useState("");
+  const [newAllergyInput, setNewAllergyInput] = useState("");
+  const [profile, setProfile] = useState<PatientDbProfile>(() => {
+    const defaultProfile: PatientDbProfile = {
+      fullName: "Karim Benali",
+      age: "42",
+      sex: "M",
+      bloodType: "O+",
+      emergencyContact: "Yasmine Benali • +212 661 553 901",
+      weight: "72",
+      height: "178",
+      renalFunction: "Normale (DFG ≥ 90 ml/min)",
+      hepaticFunction: "Normale",
+      pregnancyStatus: false,
+      doctorNotes: "Suivi tensionnel recommandé. Éviter les AINS sans avis médical.",
+      conditions: ["Hypertension artérielle légère"],
+      allergies: ["Allergie aux sulfamides"],
+      currentMeds: ["Augmentin 1g (matin/soir)", "Doliprane 1000mg (si besoin)"],
+      birthDate: "",
+      city: "Casablanca",
+      insurance: "CNSS / AMO",
+      treatingDoctor: "",
+      bloodPressure: "",
+      hba1c: "",
+      updatedAt: new Date().toLocaleDateString("fr-FR"),
+      dataSource: "Déclaré par patient",
+    };
+    try {
+      const saved = localStorage.getItem("marocpulse_patient_profile");
+      return saved ? { ...defaultProfile, ...JSON.parse(saved) } : defaultProfile;
+    } catch {
+      return defaultProfile;
+    }
   });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("marocpulse_patient_profile", JSON.stringify(profile));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [profile]);
+
+  const [isExtractingProfile, setIsExtractingProfile] = useState(false);
+  const [profileExtractStatus, setProfileExtractStatus] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
+  const profileFileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleProfileDocumentUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setIsExtractingProfile(true);
+    setProfileExtractStatus(null);
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const res = String(reader.result || "");
+          resolve(res.split(",")[1] || "");
+        };
+        reader.onerror = () => reject(new Error("Lecture du fichier impossible"));
+        reader.readAsDataURL(file);
+      });
+
+      const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+      const contentBlock = isPdf
+        ? ({ type: "document", source: { type: "base64", media_type: "application/pdf", data: base64 } } as const)
+        : ({ type: "image", source: { type: "base64", media_type: file.type || "image/jpeg", data: base64 } } as const);
+
+      const raw = await callClaude(
+        [
+          {
+            role: "user",
+            content: [
+              contentBlock,
+              {
+                type: "text",
+                text: `Extrais les informations du dossier médical avec des clés canoniques + les traductions en français (fr), arabe (ar) et anglais (en). Réponds UNIQUEMENT en JSON valide :
+{
+  "canonical": {
+    "age": string | null,
+    "sex": "M" | "F" | null,
+    "bloodType": string | null,
+    "weight": string | null,
+    "height": string | null,
+    "renalFunction": "Non renseigné" | "Normale (DFG ≥ 90 ml/min)" | "Insuffisance légère (60-89)" | "Insuffisance modérée (30-59)" | "Insuffisance sévère (< 30)" | null,
+    "hepaticFunction": "Non renseigné" | "Normale" | "Perturbée" | null
+  },
+  "translations": {
+    "fr": { "fullName": string | null, "emergencyContact": string | null, "doctorNotes": string | null, "conditions": string[], "allergies": string[], "currentMeds": string[] },
+    "ar": { "fullName": string | null, "emergencyContact": string | null, "doctorNotes": string | null, "conditions": string[], "allergies": string[], "currentMeds": string[] },
+    "en": { "fullName": string | null, "emergencyContact": string | null, "doctorNotes": string | null, "conditions": string[], "allergies": string[], "currentMeds": string[] }
+  }
+}`,
+              },
+            ],
+          },
+        ],
+        "Tu es un assistant médical. Réponds uniquement avec du JSON valide sans texte ni balises markdown.",
+        "claude-sonnet-4-6",
+        1024
+      );
+
+      const cleaned = raw
+        .replace(/^```json\s*/i, "")
+        .replace(/^```\s*/i, "")
+        .replace(/```\s*$/i, "")
+        .trim();
+      const parsed = JSON.parse(cleaned) as Record<string, unknown>;
+
+      const normalizeList = (val: unknown): string[] => {
+        if (!Array.isArray(val)) return [];
+        return val
+          .map((item) => {
+            if (typeof item === "string") return item.trim();
+            if (item && typeof item === "object") {
+              const obj = item as Record<string, unknown>;
+              return [obj.name || obj.type || obj.topic, obj.dosage || obj.note || obj.detail || obj.indication]
+                .filter(Boolean)
+                .join(" — ");
+            }
+            return "";
+          })
+          .filter(Boolean);
+      };
+
+      const canonical = (parsed.canonical && typeof parsed.canonical === "object"
+        ? parsed.canonical
+        : parsed) as Record<string, unknown>;
+      const tr = (parsed.translations && typeof parsed.translations === "object"
+        ? parsed.translations
+        : {}) as Record<string, Record<string, unknown>>;
+
+      const rawSex = String(canonical.sex || "").toUpperCase();
+      const normSex: "M" | "F" | undefined = rawSex.startsWith("F") ? "F" : rawSex.startsWith("M") ? "M" : undefined;
+
+      const buildLocale = (code: AppLang) => {
+        const block = tr[code] || {};
+        const fallbackName = typeof canonical.fullName === "string" ? canonical.fullName : undefined;
+        const name = typeof block.fullName === "string" && block.fullName ? block.fullName : fallbackName;
+        const ec =
+          typeof block.emergencyContact === "string"
+            ? block.emergencyContact
+            : typeof canonical.emergencyContact === "string"
+            ? canonical.emergencyContact
+            : undefined;
+        const notes =
+          typeof block.doctorNotes === "string"
+            ? block.doctorNotes
+            : Array.isArray(block.doctorNotes)
+            ? normalizeList(block.doctorNotes).join("\n")
+            : typeof canonical.doctorNotes === "string"
+            ? canonical.doctorNotes
+            : undefined;
+        return {
+          ...(name ? { fullName: name } : {}),
+          ...(ec ? { emergencyContact: ec } : {}),
+          ...(notes ? { doctorNotes: notes } : {}),
+          ...(normalizeList(block.conditions).length > 0 ? { conditions: normalizeList(block.conditions) } : {}),
+          ...(normalizeList(block.allergies).length > 0 ? { allergies: normalizeList(block.allergies) } : {}),
+          ...(normalizeList(block.currentMeds).length > 0 ? { currentMeds: normalizeList(block.currentMeds) } : {}),
+        };
+      };
+
+      const frLoc = buildLocale("fr");
+      const arLoc = buildLocale("ar");
+      const enLoc = buildLocale("en");
+      const activeLoc = appLang === "ar" ? arLoc : appLang === "en" ? enLoc : frLoc;
+
+      setProfile((prev) => ({
+        ...prev,
+        ...(canonical.age ? { age: String(canonical.age).replace(/[^\d]/g, "") || prev.age } : {}),
+        ...(normSex ? { sex: normSex } : {}),
+        ...(typeof canonical.bloodType === "string" && canonical.bloodType ? { bloodType: canonical.bloodType } : {}),
+        ...(canonical.weight ? { weight: String(canonical.weight).replace(/[^\d.]/g, "") || prev.weight } : {}),
+        ...(canonical.height ? { height: String(canonical.height).replace(/[^\d.]/g, "") || prev.height } : {}),
+        ...(typeof canonical.renalFunction === "string" && canonical.renalFunction
+          ? { renalFunction: canonical.renalFunction }
+          : {}),
+        ...(typeof canonical.hepaticFunction === "string" && canonical.hepaticFunction
+          ? { hepaticFunction: canonical.hepaticFunction }
+          : {}),
+        ...(activeLoc.fullName ? { fullName: activeLoc.fullName } : {}),
+        ...(activeLoc.emergencyContact ? { emergencyContact: activeLoc.emergencyContact } : {}),
+        ...(activeLoc.doctorNotes ? { doctorNotes: activeLoc.doctorNotes } : {}),
+        ...(activeLoc.conditions ? { conditions: activeLoc.conditions } : {}),
+        ...(activeLoc.allergies ? { allergies: activeLoc.allergies } : {}),
+        ...(activeLoc.currentMeds ? { currentMeds: activeLoc.currentMeds } : {}),
+        updatedAt: new Date().toLocaleDateString("fr-FR"),
+        dataSource: "Importé depuis document",
+        localized: { fr: frLoc, ar: arLoc, en: enLoc },
+      }));
+      setProfileExtractStatus({
+        type: "success",
+        message: `Dossier médical mis à jour automatiquement depuis « ${file.name} ».`,
+      });
+    } catch (err) {
+      console.error("Erreur extraction profil médical:", err);
+      setProfileExtractStatus({
+        type: "error",
+        message: "Impossible d'extraire les données de ce document. Vérifiez le format (PDF ou image) et réessayez.",
+      });
+    } finally {
+      setIsExtractingProfile(false);
+    }
+  };
 
   // Multi-Agent Execution State (SharedState)
   const [isAnalyzingImage, setIsAnalyzingImage] = useState(false);
@@ -144,6 +449,7 @@ export function App() {
       /allergi|pénicilline|penicilline|sulfamide/i.test(c)
     );
     return {
+      // eslint-disable-next-line react-hooks/purity
       requestId: `req-${Date.now()}`,
       createdAt: new Date().toISOString(),
       currentStep: "initialization",
@@ -175,21 +481,36 @@ export function App() {
     };
   };
 
-  const handleToggleSpeak = (textToSpeak: string) => {
-    if (isDarijaSpeaking) {
+  const handleToggleSpeak = (textToSpeak: string, medId?: string) => {
+    if (isDarijaSpeaking && (!medId || speakingMedId === medId)) {
       VoiceAgent.stop();
       setIsDarijaSpeaking(false);
+      setSpeakingMedId(null);
       return;
     }
+    VoiceAgent.stop();
     setVoiceMessage("");
-    VoiceAgent.speak(textToSpeak, {
-      onStart: () => setIsDarijaSpeaking(true),
-      onEnd: () => setIsDarijaSpeaking(false),
-      onError: (errorMessage) => {
-        setIsDarijaSpeaking(false);
-        setVoiceMessage(errorMessage);
+    const voiceLang =
+      explanationLang === "darija" ? "DARIJA" : explanationLang === "en" ? "EN" : "FR";
+    VoiceAgent.speak(
+      textToSpeak,
+      {
+        onStart: () => {
+          setIsDarijaSpeaking(true);
+          setSpeakingMedId(medId || null);
+        },
+        onEnd: () => {
+          setIsDarijaSpeaking(false);
+          setSpeakingMedId(null);
+        },
+        onError: (errorMessage) => {
+          setIsDarijaSpeaking(false);
+          setSpeakingMedId(null);
+          setVoiceMessage(errorMessage);
+        },
       },
-    });
+      voiceLang
+    );
   };
 
   const handleAddMedsToTracker = (meds: MedicationItem[]) => {
@@ -207,36 +528,42 @@ export function App() {
     setIsAnalyzingImage(true);
     setScanModalOpen(false);
 
-    // Conversion du premier fichier en Base64
-    const file = files[0];
-    const reader = new FileReader();
+    // Conversion de tous les fichiers sélectionnés en Data URL (conserve le mimeType exact)
+    const dataUrls = await Promise.all(
+      Array.from(files).map(
+        (file) =>
+          new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(String(reader.result || ""));
+            reader.onerror = () => reject(new Error("Erreur lecture image"));
+            reader.readAsDataURL(file);
+          })
+      )
+    );
 
-    reader.onloadend = async () => {
-      const base64Content = (reader.result as string).split(",")[1];
-      const orchestrator = new HealthOrchestrator(createInitialSharedState(), (updatedState) => {
-        setTraces([...updatedState.executionTrace]);
-        setSharedState({ ...updatedState });
-      });
+    const orchestrator = new HealthOrchestrator(createInitialSharedState(), (updatedState) => {
+      setTraces([...updatedState.executionTrace]);
+      setSharedState({ ...updatedState });
+    });
 
-      const finalState = await orchestrator.executePipeline([base64Content]);
-      setSharedState(finalState);
-      setTraces([...finalState.executionTrace]);
-      setIsAnalyzingImage(false);
+    const finalState = await orchestrator.executePipeline(dataUrls);
+    setSharedState(finalState);
+    setTraces([...finalState.executionTrace]);
+    setIsAnalyzingImage(false);
 
-      // Si médicament identifié, l'ajouter à la liste de suivi
-      if (finalState.identifiedMedications.length > 0) {
-        const first = finalState.identifiedMedications[0];
-        setProfile((prev) => ({
-          ...prev,
-          currentMeds: [...prev.currentMeds, `${first.commercialName} ${first.dosage} (${first.dci})`],
-        }));
-      }
+    // Si médicament identifié, l'ajouter à la liste de suivi
+    if (finalState.identifiedMedications.length > 0) {
+      const added = finalState.identifiedMedications.map(
+        (m) => `${m.commercialName} ${m.dosage} (${m.dci})`
+      );
+      setProfile((prev) => ({
+        ...prev,
+        currentMeds: Array.from(new Set([...prev.currentMeds, ...added])),
+      }));
+    }
 
-      // Aller vers l'onglet Dwak IA pour voir le résultat
-      setCurrentTab("dwak-ia");
-    };
-
-    reader.readAsDataURL(file);
+    // Aller vers l'onglet Dwak IA pour voir le résultat
+    setCurrentTab("dwak-ia");
   };
 
   const handleSelectOrdonnanceFiles = (files: FileList | null) => {
@@ -369,7 +696,118 @@ export function App() {
           </div>
 
           {/* Right Controls */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 relative">
+            {/* Notification Bell + Badge + Popover */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifOpen((o) => !o)}
+                className="relative flex items-center justify-center rounded-xl bg-slate-900 border border-slate-800 p-2 text-slate-300 hover:text-white hover:border-slate-700 transition"
+                aria-label="Notifications suivi traitement"
+              >
+                <Bell size={16} />
+                {unreadNotifCount > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white shadow">
+                    {unreadNotifCount}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-slate-700 bg-[#0b1322] p-4 shadow-2xl z-50 space-y-3">
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <span className="text-xs font-bold text-white">
+                      {t("Alertes Traitement & Expiration")} ({unreadNotifCount} {t("non lues")})
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+                        }
+                        className="rounded-lg bg-slate-800 hover:bg-slate-700 p-1.5 text-slate-300"
+                        title="Tout marquer comme lu"
+                      >
+                        <CheckCheck size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNotifications([])}
+                        className="rounded-lg bg-slate-800 hover:bg-slate-700 p-1.5 text-rose-300"
+                        title="Effacer"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>{t("Notifications navigateur")}</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (typeof window !== "undefined" && "Notification" in window) {
+                          const perm = await Notification.requestPermission();
+                          setBrowserNotifEnabled(perm === "granted");
+                        }
+                      }}
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                        browserNotifEnabled
+                          ? "bg-emerald-500/20 text-emerald-300"
+                          : "bg-slate-800 text-slate-300"
+                      }`}
+                    >
+                      {browserNotifEnabled ? t("Activées") : t("Activer")}
+                    </button>
+                  </div>
+
+                  <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
+                    {notifications.length === 0 ? (
+                      <p className="text-xs text-slate-500 text-center py-4">
+                        {t("Aucune alerte pour le moment.")}
+                      </p>
+                    ) : (
+                      notifications.map((n) => (
+                        <div
+                          key={n.id}
+                          onClick={() =>
+                            setNotifications((prev) =>
+                              prev.map((item) => (item.id === n.id ? { ...item, read: true } : item))
+                            )
+                          }
+                          className={`cursor-pointer rounded-xl border p-2.5 text-xs transition ${
+                            n.read
+                              ? "border-slate-800 bg-slate-950/50 text-slate-400"
+                              : "border-cyan-500/40 bg-cyan-950/30 text-white"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                n.type === "EXPIRATION"
+                                  ? "bg-rose-500/20 text-rose-300"
+                                  : n.type === "J-1"
+                                  ? "bg-amber-500/20 text-amber-300"
+                                  : "bg-emerald-500/20 text-emerald-300"
+                              }`}
+                            >
+                              {n.type}
+                            </span>
+                            <span className="text-[10px] text-slate-500">{n.createdAt}</span>
+                          </div>
+                          <p className="leading-snug">{n.message}</p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <p className="text-[10px] text-slate-500 border-t border-slate-800 pt-2">
+                    ⚠️ Simulation / aide au suivi, ne remplace pas un avis médical ou pharmaceutique.
+                  </p>
+                </div>
+              )}
+            </div>
+
             {/* Lang Switcher */}
             <div className="flex items-center gap-1 rounded-xl bg-slate-900 border border-slate-800 p-1 text-xs">
               <Languages size={14} className="text-slate-400 ml-1.5" />
@@ -595,6 +1033,45 @@ export function App() {
           {/* TAB 2: DWAK IA / PHARMA-SCAN & SUIVI */}
           {currentTab === "dwak-ia" && (
             <div className="space-y-6">
+              {/* Barre sticky « Scanner un médicament » */}
+              <section className="sticky top-16 z-30 rounded-3xl border border-white/[0.1] bg-[#0b1322]/90 p-5 pr-14 backdrop-blur-md shadow-xl">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h2 className="text-lg font-bold text-white">{t("Scanner un médicament")}</h2>
+                    <p className="text-xs text-slate-400">
+                      {t("Ajoutez une photo de boîte, de blister ou d'ordonnance pour lancer l'analyse Vision & OCR.")}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {sharedState && sharedState.identifiedMedications.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          VoiceAgent.stop();
+                          setIsDarijaSpeaking(false);
+                          setSpeakingMedId(null);
+                          setSelectedMedicationId(null);
+                          setSharedState(null);
+                          setTraces([]);
+                          setAlreadyTakenDanger(null);
+                          setSosTriggered(false);
+                        }}
+                        className="rounded-xl border border-slate-700 bg-slate-800/80 hover:bg-slate-700 px-3.5 py-2.5 text-xs font-semibold text-slate-200 transition"
+                      >
+                        {t("Réinitialiser / Nouveau scan")}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setScanModalOpen(true)}
+                      className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition"
+                    >
+                      <Camera size={15} /> {t("Scanner une photo")}
+                    </button>
+                  </div>
+                </div>
+              </section>
+
               {/* Journal d'audit déplacé depuis l'accueil */}
               <ExecutionTracePanel
                 traces={traces}
@@ -621,23 +1098,43 @@ export function App() {
                   </div>
 
                   <div className="grid gap-4 lg:grid-cols-2">
-                    {sharedState.identifiedMedications.map((medication) => (
-                      <article key={medication.id} className="rounded-2xl border border-slate-800 bg-slate-950/80 p-5">
-                        <div className="mb-3 flex items-start justify-between gap-3">
-                          <h2 className="text-xl font-bold text-white">{medication.commercialName}</h2>
-                          <span className="shrink-0 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300">
-                            Score : {Math.round(medication.confidenceScore * 100)}%
-                          </span>
-                        </div>
-                        <p className="font-mono text-sm font-bold text-emerald-400">DCI : {medication.dci} • {medication.dosage}</p>
-                        <p className="mt-2 text-sm text-slate-400">Forme galénique : {medication.form}</p>
-                        {medication.detectedInstructions && (
-                          <p className="mt-4 rounded-2xl border border-slate-800 bg-slate-900 p-4 text-sm leading-relaxed text-slate-300">
-                            <strong>Posologie détectée :</strong> {medication.detectedInstructions}
-                          </p>
-                        )}
-                      </article>
-                    ))}
+                    {sharedState.identifiedMedications.map((medication, idx) => {
+                      const isSelected =
+                        selectedMedicationId === medication.id ||
+                        (!selectedMedicationId && idx === 0);
+                      return (
+                        <article
+                          key={medication.id}
+                          onClick={() => setSelectedMedicationId(medication.id)}
+                          className={`cursor-pointer rounded-2xl border p-5 transition ${
+                            isSelected
+                              ? "border-emerald-400 bg-slate-950 ring-2 ring-emerald-500/30"
+                              : "border-slate-800 bg-slate-950/80 hover:border-slate-700"
+                          }`}
+                        >
+                          <div className="mb-3 flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-2">
+                              <h2 className="text-xl font-bold text-white">{medication.commercialName}</h2>
+                              {isSelected && (
+                                <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300 border border-emerald-500/40">
+                                  Sélectionné
+                                </span>
+                              )}
+                            </div>
+                            <span className="shrink-0 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300">
+                              Score : {Math.round(medication.confidenceScore * 100)}%
+                            </span>
+                          </div>
+                          <p className="font-mono text-sm font-bold text-emerald-400">DCI : {medication.dci} • {medication.dosage}</p>
+                          <p className="mt-2 text-sm text-slate-400">Forme galénique : {medication.form}</p>
+                          {medication.detectedInstructions && (
+                            <p className="mt-4 rounded-2xl border border-slate-800 bg-slate-900 p-4 text-sm leading-relaxed text-slate-300">
+                              <strong>Posologie détectée :</strong> {medication.detectedInstructions}
+                            </p>
+                          )}
+                        </article>
+                      );
+                    })}
 
                     <article className="rounded-2xl border border-cyan-500/20 bg-cyan-950/20 p-5">
                       <h3 className="mb-3 text-base font-bold text-cyan-300">Preuve RAG &amp; monographie officielle</h3>
@@ -657,124 +1154,255 @@ export function App() {
                   </div>
 
                   {sharedState.multilingualOutput && (() => {
-                    const selectedOutput =
-                      sharedState.multilingualOutput[explanationLang] ||
-                      sharedState.multilingualOutput.darija;
-                    const darijaAudioText =
-                      sharedState.multilingualOutput.darija?.instructions ||
-                      selectedOutput?.instructions ||
-                      "";
+                    const medsList = sharedState.identifiedMedications;
+                    const activeMedId =
+                      selectedMedicationId && medsList.some((m) => m.id === selectedMedicationId)
+                        ? selectedMedicationId
+                        : medsList[0]?.id;
+                    const visibleMeds = showAllMedGen
+                      ? medsList
+                      : medsList.filter((m) => m.id === activeMedId);
+
                     const titleByLang = {
                       darija: "الشرح بالدارجة المغربية (Agent de Génération)",
                       fr: "Explication en Français (Agent de Génération)",
                       en: "Explanation in English (Generation Agent)",
                     } as const;
 
+                    const selectedOutput =
+                      sharedState.multilingualOutput[explanationLang] ||
+                      sharedState.multilingualOutput.darija;
+
                     return (
-                      <div className="mt-4 rounded-2xl border border-violet-500/30 bg-violet-950/30 p-5 space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-violet-500/20 pb-3" dir="ltr">
-                          <h3 className="text-sm font-bold text-violet-300">
-                            {titleByLang[explanationLang]}
-                          </h3>
-
-                          {/* Sélecteur de langue de restitution */}
-                          <div
-                            className="inline-flex items-center gap-1 rounded-xl border border-violet-500/30 bg-slate-950/80 p-1"
-                            role="group"
-                            aria-label="Choisir la langue d'explication"
-                          >
-                            <Languages size={14} className="ml-1.5 mr-0.5 text-violet-300" />
-                            {(
-                              [
-                                { id: "darija", label: "الدارجة" },
-                                { id: "fr", label: "FR" },
-                                { id: "en", label: "EN" },
-                              ] as const
-                            ).map((option) => (
-                              <button
-                                key={option.id}
-                                type="button"
-                                onClick={() => setExplanationLang(option.id)}
-                                className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
-                                  explanationLang === option.id
-                                    ? "bg-violet-500 text-white shadow-sm shadow-violet-500/30"
-                                    : "text-slate-400 hover:bg-slate-800 hover:text-white"
-                                }`}
-                              >
-                                {option.label}
-                              </button>
-                            ))}
+                      <div className="mt-4 space-y-4">
+                        {medsList.length > 1 && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-violet-500/25 bg-slate-950/70 p-3">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {medsList.map((m) => (
+                                <button
+                                  key={m.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedMedicationId(m.id);
+                                    setShowAllMedGen(false);
+                                  }}
+                                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                                    !showAllMedGen && activeMedId === m.id
+                                      ? "bg-violet-600 text-white shadow"
+                                      : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                                  }`}
+                                >
+                                  {m.commercialName} {m.dosage}
+                                </button>
+                              ))}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setShowAllMedGen((v) => !v)}
+                              className="rounded-xl border border-violet-500/30 bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-200 hover:bg-violet-500/25 transition"
+                            >
+                              {showAllMedGen ? "Vue ciblée" : "Tout afficher"}
+                            </button>
                           </div>
-                        </div>
+                        )}
 
-                        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                          <div
-                            className="min-w-0 flex-1 space-y-2"
-                            dir={explanationLang === "darija" ? "rtl" : "ltr"}
-                          >
-                            {selectedOutput?.summary && (
-                              <p className="text-sm font-medium text-violet-200/90">
-                                {selectedOutput.summary}
+                        {visibleMeds.map((med, mIdx) => {
+                          const isPrimary = mIdx === 0 && medsList.length === 1;
+                          const medAlerts = sharedState.pharmacologyAlerts.filter(
+                            (a) =>
+                              a.substance1.toLowerCase().includes(med.dci.toLowerCase()) ||
+                              a.substance1.toLowerCase().includes(med.commercialName.toLowerCase()) ||
+                              (a.substance2 &&
+                                (a.substance2.toLowerCase().includes(med.dci.toLowerCase()) ||
+                                  a.substance2.toLowerCase().includes(med.commercialName.toLowerCase())))
+                          );
+                          const medRiskText =
+                            medAlerts.map((a) => a.riskDescription).join(" • ") ||
+                            selectedOutput?.risks ||
+                            "";
+
+                          const medSummary = isPrimary
+                            ? selectedOutput?.summary
+                            : `${med.commercialName} (${med.dci}) — ${med.dosage} • ${med.form}`;
+
+                          const medInstructions =
+                            isPrimary && selectedOutput?.instructions
+                              ? selectedOutput.instructions
+                              : explanationLang === "darija"
+                              ? `هاد الدوا هو ${med.commercialName} (${med.dci} ${med.dosage}). طريقة الاستعمال: ${med.detectedInstructions || "حسب وصفة الطبيب"}.`
+                              : explanationLang === "en"
+                              ? `${med.commercialName} (${med.dci} ${med.dosage}). Usage: ${med.detectedInstructions || "Follow medical prescription"}.`
+                              : `${med.commercialName} (${med.dci} ${med.dosage}). Posologie : ${med.detectedInstructions || "Selon prescription médicale"}.`;
+
+                          const medAudioText =
+                            explanationLang === "darija"
+                              ? `هاد الدوا هو ${med.commercialName} (${med.dci} ${med.dosage}). ${med.detectedInstructions || ""}`
+                              : `${med.commercialName} (${med.dci} ${med.dosage}). ${medInstructions}`;
+
+                          const isThisSpeaking = isDarijaSpeaking && speakingMedId === med.id;
+
+                          return (
+                            <div
+                              key={`gen-${med.id}`}
+                              className="rounded-2xl border border-violet-500/30 bg-violet-950/30 p-5 space-y-4"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-violet-500/20 pb-3" dir="ltr">
+                                <h3 className="text-sm font-bold text-violet-300">
+                                  {titleByLang[explanationLang]} — {med.commercialName}
+                                </h3>
+
+                                <div
+                                  className="inline-flex items-center gap-1 rounded-xl border border-violet-500/30 bg-slate-950/80 p-1"
+                                  role="group"
+                                  aria-label="Choisir la langue d'explication"
+                                >
+                                  <Languages size={14} className="ml-1.5 mr-0.5 text-violet-300" />
+                                  {(
+                                    [
+                                      { id: "darija", label: "الدارجة" },
+                                      { id: "fr", label: "FR" },
+                                      { id: "en", label: "EN" },
+                                    ] as const
+                                  ).map((option) => (
+                                    <button
+                                      key={option.id}
+                                      type="button"
+                                      onClick={() => setExplanationLang(option.id)}
+                                      className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                                        explanationLang === option.id
+                                          ? "bg-violet-500 text-white shadow-sm shadow-violet-500/30"
+                                          : "text-slate-400 hover:bg-slate-800 hover:text-white"
+                                      }`}
+                                    >
+                                      {option.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+
+                              <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                                <div className="min-w-0 flex-1 space-y-2.5">
+                                  <div dir={explanationLang === "darija" ? "rtl" : "ltr"} className="space-y-1.5">
+                                    {medSummary && (
+                                      <p className="text-sm font-medium text-violet-200/90">{medSummary}</p>
+                                    )}
+                                    <p className="text-lg font-semibold leading-relaxed text-white">
+                                      {medInstructions}
+                                    </p>
+                                  </div>
+
+                                  {medRiskText && (
+                                    <p dir="ltr" className="text-xs leading-relaxed text-amber-200/90">
+                                      {medRiskText}
+                                    </p>
+                                  )}
+                                  {selectedOutput?.disclaimer && (
+                                    <p dir={explanationLang === "darija" ? "rtl" : "ltr"} className="text-[11px] text-slate-400">
+                                      ⚠️ {selectedOutput.disclaimer}
+                                    </p>
+                                  )}
+                                </div>
+
+                                <div className="shrink-0" dir="ltr">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleSpeak(medAudioText, med.id)}
+                                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 px-5 py-3 font-bold text-white shadow-lg shadow-indigo-900/30 transition hover:brightness-110"
+                                  >
+                                    <Volume2 size={18} />{" "}
+                                    {isThisSpeaking
+                                      ? "Arrêter la lecture"
+                                      : explanationLang === "darija"
+                                      ? "Écouter en Darija (Agent Vocal)"
+                                      : explanationLang === "en"
+                                      ? "Listen in English (Voice Agent)"
+                                      : "Écouter en Français (Agent Vocal)"}
+                                  </button>
+                                  {voiceMessage && speakingMedId === med.id && (
+                                    <p role="status" className="mt-2 max-w-64 text-xs text-amber-300">
+                                      {voiceMessage}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      {sharedState.pharmacologyAlerts.some(
+                        (a) => a.severity === "Majeure" || a.severity === "Modérée"
+                      ) && (
+                        <div className="rounded-2xl border border-rose-500/40 bg-rose-950/35 p-4 space-y-3">
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <p className="text-sm font-bold text-rose-300">
+                                ⚠️ Alerte Danger / Interaction médicamenteuse détectée
                               </p>
-                            )}
-                            <p className="text-lg font-semibold leading-relaxed text-white">
-                              {selectedOutput?.instructions}
+                              <ul className="mt-1 space-y-1 text-xs text-rose-100/90">
+                                {sharedState.pharmacologyAlerts.map((alert, idx) => (
+                                  <li key={idx}>
+                                    <span className="font-semibold">[{alert.severity}]</span> {alert.riskDescription}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          </div>
+
+                          <div className="pt-2 border-t border-rose-500/20 flex flex-wrap items-center justify-between gap-3">
+                            <p className="text-xs font-semibold text-white">
+                              Avez-vous déjà pris ces médicaments ensemble ?
                             </p>
-                            {selectedOutput?.risks && (
-                              <p className="text-xs leading-relaxed text-amber-200/90">
-                                {selectedOutput.risks}
-                              </p>
-                            )}
-                            {selectedOutput?.disclaimer && (
-                              <p className="text-[11px] text-slate-400">
-                                ⚠️ {selectedOutput.disclaimer}
-                              </p>
-                            )}
-                          </div>
-
-                          {darijaAudioText && (
-                            <div className="shrink-0" dir="ltr">
+                            <div className="flex items-center gap-2">
                               <button
                                 type="button"
-                                onClick={() => handleToggleSpeak(darijaAudioText)}
-                                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 px-5 py-3 font-bold text-white shadow-lg shadow-indigo-900/30 transition hover:brightness-110"
+                                onClick={() => {
+                                  setAlreadyTakenDanger(true);
+                                  setSosTriggered(true);
+                                }}
+                                className="rounded-lg bg-rose-600 hover:bg-rose-500 px-3.5 py-1.5 text-xs font-bold text-white transition"
                               >
-                                <Volume2 size={18} />{" "}
-                                {isDarijaSpeaking
-                                  ? "Arrêter la lecture"
-                                  : "Écouter en Darija (Agent Vocal)"}
+                                Oui, je les ai déjà pris
                               </button>
-                              {voiceMessage && (
-                                <p role="status" className="mt-2 max-w-64 text-xs text-amber-300">
-                                  {voiceMessage}
-                                </p>
-                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAlreadyTakenDanger(false);
+                                  setSosTriggered(false);
+                                }}
+                                className="rounded-lg bg-slate-800 hover:bg-slate-700 px-3.5 py-1.5 text-xs font-semibold text-slate-200 transition"
+                              >
+                                Non
+                              </button>
+                            </div>
+                          </div>
+
+                          {alreadyTakenDanger && sosTriggered && (
+                            <div className="rounded-xl border border-red-400/50 bg-red-950/70 p-3.5 space-y-2">
+                              <p className="text-xs font-bold text-red-200">
+                                🚨 SOS URGENCE DÉCLENCHÉ — Appels et alertes lancés en arrière-plan :
+                              </p>
+                              <div className="flex flex-wrap gap-2">
+                                <a
+                                  href="tel:141"
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 hover:bg-red-500 px-3 py-1.5 text-xs font-bold text-white"
+                                >
+                                  🚑 Appeler Ambulance / SAMU (141)
+                                </a>
+                                <a
+                                  href={`tel:${profile.emergencyContact.replace(/[^+\d]/g, "")}`}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 px-3 py-1.5 text-xs font-bold text-white"
+                                >
+                                  📞 Contacter proche ({profile.emergencyContact})
+                                </a>
+                              </div>
                             </div>
                           )}
                         </div>
+                      )}
                       </div>
                     );
                   })()}
                 </section>
               )}
-
-              <section className="rounded-3xl border border-white/[0.08] bg-slate-900/60 p-6 backdrop-blur-xl">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <h2 className="text-lg font-bold text-white">Scanner un médicament</h2>
-                    <p className="mt-1 text-sm text-slate-400">Ajoutez une photo de boîte, de blister ou d’ordonnance pour lancer l’analyse Vision &amp; OCR.</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setScanModalOpen(true)}
-                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400"
-                  >
-                    <Camera size={18} /> Scanner une photo
-                  </button>
-                </div>
-              </section>
-
-
 
             </div>
           )}
@@ -798,6 +1426,7 @@ export function App() {
               voiceMessage={voiceMessage}
               onAddMedsToTracker={handleAddMedsToTracker}
               medsAddedToTracker={ordonnanceMedsAdded}
+              onEmitNotification={handleEmitNotification}
               t={t}
             />
           )}
@@ -826,28 +1455,145 @@ export function App() {
                     ⚠️ <strong>{t("Confidentialité :")}</strong> {t("Vos données médicales restent sur votre appareil (localStorage) et ne sont utilisées que pour l'inférence.")}
                   </div>
 
-                  <div className="flex gap-3">
+                  <div className="flex flex-wrap gap-3">
+                    <input
+                      ref={profileFileInputRef}
+                      type="file"
+                      accept=".pdf,application/pdf,image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        void handleProfileDocumentUpload(e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
+                    />
                     <button
-                      onClick={() => setScanModalOpen(true)}
-                      className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700"
+                      type="button"
+                      onClick={() => profileFileInputRef.current?.click()}
+                      disabled={isExtractingProfile}
+                      className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-semibold transition"
+                    >
+                      <Upload size={14} />{" "}
+                      {isExtractingProfile ? t("Extraction IA en cours...") : t("Importer un PDF / Rapport médical")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => profileFileInputRef.current?.click()}
+                      disabled={isExtractingProfile}
+                      className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-slate-200 text-xs font-semibold border border-slate-700"
                     >
                       <Camera size={14} /> {t("Prendre une photo")}
                     </button>
-                    <button
-                      onClick={() => setScanModalOpen(true)}
-                      className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700"
-                    >
-                      <Upload size={14} /> {t("Choisir une image")}
-                    </button>
                   </div>
+
+                  {profileExtractStatus && (
+                    <div
+                      role="status"
+                      className={`p-3 rounded-xl text-xs border ${
+                        profileExtractStatus.type === "success"
+                          ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                          : "bg-rose-500/10 border-rose-500/30 text-rose-300"
+                      }`}
+                    >
+                      {profileExtractStatus.type === "success" ? "✅ " : "⚠️ "}
+                      {profileExtractStatus.message}
+                    </div>
+                  )}
                 </div>
 
                 {/* Form Fields (Matching Screenshot) */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
+                    <label className="block text-xs font-medium text-slate-400 mb-1.5">{t("Nom complet du patient")}</label>
+                    <input
+                      type="text"
+                      value={profile.fullName}
+                      onChange={(e) => setProfile({ ...profile, fullName: e.target.value })}
+                      className="w-full rounded-xl bg-slate-950/60 border border-slate-800 px-4 py-2.5 text-sm text-white focus:border-emerald-500/50 outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-400 mb-1.5">{t("Âge (ans)")}</label>
+                      <input
+                        type="number"
+                        dir="ltr"
+                        value={profile.age}
+                        onChange={(e) => setProfile({ ...profile, age: e.target.value })}
+                        className="w-full rounded-xl bg-slate-950/60 border border-slate-800 px-4 py-2.5 text-sm text-white focus:border-emerald-500/50 outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-400 mb-1.5">{t("Sexe")}</label>
+                      <select
+                        value={profile.sex}
+                        onChange={(e) => setProfile({ ...profile, sex: e.target.value as "M" | "F" })}
+                        className="w-full rounded-xl bg-slate-950/60 border border-slate-800 px-4 py-2.5 text-sm text-white focus:border-emerald-500/50 outline-none"
+                      >
+                        <option value="M">{t("Masculin (M)")}</option>
+                        <option value="F">{t("Féminin (F)")}</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {profile.sex === "F" && (
+                    <div className="md:col-span-2 flex items-center justify-between rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5">
+                      <span className="text-xs font-semibold text-amber-200">
+                        Grossesse ou allaitement en cours (critère de sécurité médicamenteuse)
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={profile.pregnancyStatus}
+                        onChange={(e) => setProfile({ ...profile, pregnancyStatus: e.target.checked })}
+                        className="h-4 w-4 accent-amber-500"
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400 mb-1.5">
+                      {t("Fonction rénale (Clairance / DFG estimé)")}
+                    </label>
+                    <select
+                      value={profile.renalFunction}
+                      onChange={(e) => setProfile({ ...profile, renalFunction: e.target.value })}
+                      className="w-full rounded-xl bg-slate-950/60 border border-slate-800 px-4 py-2.5 text-sm text-white focus:border-emerald-500/50 outline-none"
+                    >
+                      <option value="Non renseigné">{t("Non renseigné")}</option>
+                      <option value="Normale (DFG ≥ 90 ml/min)">{t("Normale (DFG ≥ 90 ml/min)")}</option>
+                      <option value="Insuffisance légère (60-89)">{t("Insuffisance légère (60-89)")}</option>
+                      <option value="Insuffisance modérée (30-59)">{t("Insuffisance modérée (30-59)")}</option>
+                      <option value="Insuffisance sévère (< 30)">{t("Insuffisance sévère (< 30)")}</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400 mb-1.5">{t("Fonction hépatique")}</label>
+                    <select
+                      value={profile.hepaticFunction}
+                      onChange={(e) => setProfile({ ...profile, hepaticFunction: e.target.value })}
+                      className="w-full rounded-xl bg-slate-950/60 border border-slate-800 px-4 py-2.5 text-sm text-white focus:border-emerald-500/50 outline-none"
+                    >
+                      <option value="Non renseigné">{t("Non renseigné")}</option>
+                      <option value="Normale">{t("Normale")}</option>
+                      <option value="Perturbée">{t("Perturbée / Insuffisance")}</option>
+                    </select>
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-medium text-slate-400 mb-1.5">
+                      {t("Notes cliniques du médecin")}{" "}
+                      <span className="text-[10px] text-amber-300">{t("(Notes importées / déclarées — non vérifiées)")}</span>
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={profile.doctorNotes}
+                      onChange={(e) => setProfile({ ...profile, doctorNotes: e.target.value })}
+                      className="w-full rounded-xl bg-slate-950/60 border border-slate-800 px-4 py-2.5 text-sm text-white focus:border-emerald-500/50 outline-none"
+                    />
+                  </div>
+                  <div>
                     <label className="block text-xs font-medium text-slate-400 mb-1.5">{t("Groupe sanguin")}</label>
                     <input
                       type="text"
+                      dir="ltr"
                       value={profile.bloodType}
                       onChange={(e) => setProfile({ ...profile, bloodType: e.target.value })}
                       className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white font-semibold focus:border-emerald-500"
@@ -858,6 +1604,7 @@ export function App() {
                     <label className="block text-xs font-medium text-slate-400 mb-1.5">{t("Contact d'urgence")}</label>
                     <input
                       type="text"
+                      dir="ltr"
                       value={profile.emergencyContact}
                       onChange={(e) => setProfile({ ...profile, emergencyContact: e.target.value })}
                       className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white font-semibold focus:border-emerald-500"
@@ -868,6 +1615,7 @@ export function App() {
                     <label className="block text-xs font-medium text-slate-400 mb-1.5">{t("Poids (kg)")}</label>
                     <input
                       type="text"
+                      dir="ltr"
                       value={profile.weight}
                       onChange={(e) => setProfile({ ...profile, weight: e.target.value })}
                       className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white font-semibold focus:border-emerald-500"
@@ -878,6 +1626,7 @@ export function App() {
                     <label className="block text-xs font-medium text-slate-400 mb-1.5">{t("Taille (cm)")}</label>
                     <input
                       type="text"
+                      dir="ltr"
                       value={profile.height}
                       onChange={(e) => setProfile({ ...profile, height: e.target.value })}
                       className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white font-semibold focus:border-emerald-500"
@@ -885,17 +1634,195 @@ export function App() {
                   </div>
                 </div>
 
-                {/* Pathologies & Allergies */}
+                {/* Traitements en cours / chroniques */}
+                <div className="space-y-2">
+                  <label className="block text-xs font-medium text-slate-400">
+                    Traitements en cours / chroniques (essentiel pour détecter les interactions)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={newMedInput}
+                      onChange={(e) => setNewMedInput(e.target.value)}
+                      placeholder="Ex: Metformine 850mg, Kardégic 75mg..."
+                      className="flex-1 rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2 text-xs text-white outline-none focus:border-emerald-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!newMedInput.trim()) return;
+                        setProfile((prev) => ({
+                          ...prev,
+                          currentMeds: Array.from(new Set([...prev.currentMeds, newMedInput.trim()])),
+                          updatedAt: new Date().toLocaleDateString("fr-FR"),
+                        }));
+                        setNewMedInput("");
+                      }}
+                      className="rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 px-3.5 py-2 text-xs font-bold text-emerald-300"
+                    >
+                      + Ajouter
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {profile.currentMeds.map((med, idx) => (
+                      <span
+                        key={idx}
+                        className="inline-flex items-center gap-2 rounded-xl border border-cyan-500/30 bg-cyan-950/30 px-3 py-1.5 text-xs text-cyan-200"
+                      >
+                        {med}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setProfile((prev) => ({
+                              ...prev,
+                              currentMeds: prev.currentMeds.filter((_, i) => i !== idx),
+                            }))
+                          }
+                          className="text-slate-400 hover:text-rose-400"
+                          aria-label="Supprimer"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Allergies connues (séparées des pathologies) */}
+                <div className="space-y-2">
+                  <label className="block text-xs font-medium text-rose-300">
+                    Allergies connues (risque anaphylactique / immuno-allergique)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={newAllergyInput}
+                      onChange={(e) => setNewAllergyInput(e.target.value)}
+                      placeholder="Ex: Pénicilline, Sulfamides, AINS..."
+                      className="flex-1 rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2 text-xs text-white outline-none focus:border-rose-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!newAllergyInput.trim()) return;
+                        setProfile((prev) => ({
+                          ...prev,
+                          allergies: Array.from(new Set([...(prev.allergies || []), newAllergyInput.trim()])),
+                          updatedAt: new Date().toLocaleDateString("fr-FR"),
+                        }));
+                        setNewAllergyInput("");
+                      }}
+                      className="rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 px-3.5 py-2 text-xs font-bold text-rose-300"
+                    >
+                      + Ajouter
+                    </button>
+                  </div>
+                  <div className="space-y-1.5">
+                    {(profile.allergies || []).map((a, i) => (
+                      <div key={i} className="flex items-center justify-between p-2.5 rounded-xl bg-rose-950/30 border border-rose-500/30 text-xs text-rose-200">
+                        <span>{a}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] text-rose-300 font-bold uppercase">ALLERGIE</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setProfile((prev) => ({
+                                ...prev,
+                                allergies: (prev.allergies || []).filter((_, idx) => idx !== i),
+                              }))
+                            }
+                            className="text-slate-400 hover:text-white"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Pathologies chroniques */}
                 <div>
                   <label className="block text-xs font-medium text-slate-400 mb-1.5">{t("Antécédents / Pathologies chroniques")}</label>
                   <div className="space-y-2">
                     {profile.conditions.map((c, i) => (
                       <div key={i} className="flex items-center justify-between p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200">
                         <span>{c}</span>
-                        <span className="text-[10px] text-emerald-400 font-bold uppercase">{t("Actif")}</span>
+                        <span className="text-[10px] text-emerald-400 font-bold uppercase">PATHOLOGIE • {t("Actif")}</span>
                       </div>
                     ))}
                   </div>
+                </div>
+
+                {/* Accordéon optionnel : Identifiants, Mutuelle & Constantes */}
+                <details className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4">
+                  <summary className="cursor-pointer text-xs font-bold text-slate-300">
+                    Informations complémentaires (Date de naissance, Mutuelle CNSS/AMO, Médecin traitant, Constantes)
+                  </summary>
+                  <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <label className="block text-slate-400 mb-1">Date de naissance</label>
+                      <input
+                        type="date"
+                        value={profile.birthDate || ""}
+                        onChange={(e) => setProfile({ ...profile, birthDate: e.target.value })}
+                        className="w-full rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 mb-1">Ville / Région</label>
+                      <input
+                        type="text"
+                        value={profile.city || ""}
+                        onChange={(e) => setProfile({ ...profile, city: e.target.value })}
+                        className="w-full rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 mb-1">Mutuelle / Couverture (CNSS, AMO, CNOPS)</label>
+                      <input
+                        type="text"
+                        value={profile.insurance || ""}
+                        onChange={(e) => setProfile({ ...profile, insurance: e.target.value })}
+                        className="w-full rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 mb-1">Médecin traitant référent</label>
+                      <input
+                        type="text"
+                        value={profile.treatingDoctor || ""}
+                        onChange={(e) => setProfile({ ...profile, treatingDoctor: e.target.value })}
+                        className="w-full rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 mb-1">Tension artérielle habituelle</label>
+                      <input
+                        type="text"
+                        placeholder="Ex: 12/8"
+                        value={profile.bloodPressure || ""}
+                        onChange={(e) => setProfile({ ...profile, bloodPressure: e.target.value })}
+                        className="w-full rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 mb-1">Glycémie / HbA1c</label>
+                      <input
+                        type="text"
+                        placeholder="Ex: HbA1c 7.2%"
+                        value={profile.hba1c || ""}
+                        onChange={(e) => setProfile({ ...profile, hba1c: e.target.value })}
+                        className="w-full rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 text-white"
+                      />
+                    </div>
+                  </div>
+                </details>
+
+                {/* Traçabilité */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3 text-[11px] text-slate-400">
+                  <span>Source : <strong>{profile.dataSource || "Déclaré par patient"}</strong></span>
+                  <span>Dernière mise à jour : <strong>{profile.updatedAt || new Date().toLocaleDateString("fr-FR")}</strong></span>
                 </div>
               </div>
             </div>
@@ -1035,6 +1962,8 @@ export function App() {
         isOpen={voiceModalOpen}
         onClose={() => setVoiceModalOpen(false)}
         lang={lang === "AR" ? "darija" : lang === "FR" ? "fr" : "en"}
+        patientProfile={profile}
+        scannedMedications={sharedState?.identifiedMedications || []}
       />
     </div>
   );

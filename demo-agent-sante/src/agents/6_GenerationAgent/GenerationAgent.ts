@@ -1,12 +1,10 @@
+import { callClaude } from "../../services/claudeService";
 import type {
   MedicationItem,
   PharmacologyAlert,
   MultilingualOutput,
 } from "../../types/agentTypes";
 
-const COARENA_API_KEY = "coa_43ad3b0c9896807241edbd1235e8fe4b";
-const COARENA_BASE_URL = "https://coarena.ai/api/v1/chat/completions";
-const MODEL = "gemini-3-8-flash";
 
 /**
  * AGENT 6 : GÉNÉRATION MULTILINGUE (DARIJA / FRANÇAIS / ANGLAIS)
@@ -44,21 +42,18 @@ Génère une explication claire, accessible et empathique dans les 3 langues dem
 }`;
 
     try {
-      const response = await fetch(COARENA_BASE_URL, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${COARENA_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: MODEL,
-          messages: [{ role: "user", content: prompt }],
-          response_format: { type: "json_object" },
-        }),
-      });
-
-      const data = await response.json();
-      return JSON.parse(data.choices[0]?.message?.content || "{}") as MultilingualOutput;
+      const text = await callClaude(
+        [{ role: "user", content: prompt }],
+        "Tu es un assistant médical multilingue. Réponds uniquement avec du JSON valide, sans texte ni balises markdown autour.",
+        "claude-sonnet-4-6",
+        1024
+      );
+      const cleaned = text
+        .replace(/^```json\s*/i, "")
+        .replace(/^```\s*/i, "")
+        .replace(/```\s*$/i, "")
+        .trim();
+      return JSON.parse(cleaned || "{}") as MultilingualOutput;
     } catch {
       return {
         fr: {

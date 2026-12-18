@@ -9,8 +9,6 @@ import {
   Pill,
   AlertTriangle,
   ShieldCheck,
-  Volume2,
-  Languages,
   Loader2,
   Sparkles,
   CheckCircle2,
@@ -20,6 +18,8 @@ import {
   FlaskConical,
 } from "lucide-react";
 import { ExecutionTracePanel } from "./ExecutionTracePanel";
+import { MedicationExpiryTrackerBar } from "./MedicationExpiryTrackerBar";
+import type { MedicationNotification } from "../services/medicationTrackerService";
 import type { AgentTraceStep, MedicationItem, OrdonnanceData, SharedState } from "../types/agentTypes";
 
 interface OrdonnanceViewProps {
@@ -39,6 +39,7 @@ interface OrdonnanceViewProps {
   voiceMessage: string;
   onAddMedsToTracker: (meds: MedicationItem[]) => void;
   medsAddedToTracker: boolean;
+  onEmitNotification: (notif: MedicationNotification) => void;
   t: (text: string) => string;
 }
 
@@ -52,33 +53,14 @@ export const OrdonnanceView: React.FC<OrdonnanceViewProps> = ({
   traces,
   tracePanelOpen,
   onToggleTracePanel,
-  explanationLang,
-  onChangeExplanationLang,
-  isDarijaSpeaking,
-  onToggleSpeak,
-  voiceMessage,
   onAddMedsToTracker,
   medsAddedToTracker,
+  onEmitNotification,
   t,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [showRawOcr, setShowRawOcr] = useState(false);
   const ordonnance = sharedState?.ordonnanceData;
-
-  const selectedOutput =
-    sharedState?.multilingualOutput?.[explanationLang] ||
-    sharedState?.multilingualOutput?.darija;
-
-  const darijaAudioText =
-    sharedState?.multilingualOutput?.darija?.instructions ||
-    selectedOutput?.instructions ||
-    "";
-
-  const titleByLang = {
-    darija: "شرح الوصفة بالدارجة المغربية (Agent de Génération)",
-    fr: "Résumé de l'ordonnance en Français (Agent de Génération)",
-    en: "Prescription summary in English (Generation Agent)",
-  } as const;
 
   return (
     <div className="space-y-6">
@@ -403,84 +385,13 @@ export const OrdonnanceView: React.FC<OrdonnanceViewProps> = ({
             </section>
           )}
 
-          {/* 4. Restitution Multilingue & Audio (Agent de Génération + Agent Vocal) */}
-          {sharedState?.multilingualOutput && selectedOutput && (
-            <section className="rounded-2xl border border-violet-500/30 bg-violet-950/30 p-5 space-y-4">
-              <div
-                className="flex flex-wrap items-center justify-between gap-3 border-b border-violet-500/20 pb-3"
-                dir="ltr"
-              >
-                <h3 className="text-sm font-bold text-violet-300">{titleByLang[explanationLang]}</h3>
-
-                <div
-                  className="inline-flex items-center gap-1 rounded-xl border border-violet-500/30 bg-slate-950/80 p-1"
-                  role="group"
-                  aria-label="Choisir la langue d'explication"
-                >
-                  <Languages size={14} className="ml-1.5 mr-0.5 text-violet-300" />
-                  {(
-                    [
-                      { id: "darija", label: "الدارجة" },
-                      { id: "fr", label: "FR" },
-                      { id: "en", label: "EN" },
-                    ] as const
-                  ).map((option) => (
-                    <button
-                      key={option.id}
-                      type="button"
-                      onClick={() => onChangeExplanationLang(option.id)}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
-                        explanationLang === option.id
-                          ? "bg-violet-500 text-white shadow-sm shadow-violet-500/30"
-                          : "text-slate-400 hover:bg-slate-800 hover:text-white"
-                      }`}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div
-                  className="min-w-0 flex-1 space-y-2"
-                  dir={explanationLang === "darija" ? "rtl" : "ltr"}
-                >
-                  {selectedOutput.summary && (
-                    <p className="text-sm font-medium text-violet-200/90">{selectedOutput.summary}</p>
-                  )}
-                  <p className="text-lg font-semibold leading-relaxed text-white">
-                    {selectedOutput.instructions}
-                  </p>
-                  {selectedOutput.risks && (
-                    <p className="text-xs leading-relaxed text-amber-200/90">{selectedOutput.risks}</p>
-                  )}
-                  {selectedOutput.disclaimer && (
-                    <p className="text-[11px] text-slate-400">⚠️ {selectedOutput.disclaimer}</p>
-                  )}
-                </div>
-
-                {darijaAudioText && (
-                  <div className="shrink-0" dir="ltr">
-                    <button
-                      type="button"
-                      onClick={() => onToggleSpeak(darijaAudioText)}
-                      className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 px-5 py-3 font-bold text-white shadow-lg shadow-indigo-900/30 transition hover:brightness-110"
-                    >
-                      <Volume2 size={18} />{" "}
-                      {isDarijaSpeaking
-                        ? t("Arrêter la lecture")
-                        : t("Écouter en Darija (Agent Vocal)")}
-                    </button>
-                    {voiceMessage && (
-                      <p role="status" className="mt-2 max-w-64 text-xs text-amber-300">
-                        {voiceMessage}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-            </section>
+          {/* 3. Barre de suivi de traitement & dates d'expiration (Temps réel) */}
+          {sharedState && (
+            <MedicationExpiryTrackerBar
+              sessionId={sharedState.requestId}
+              medications={ordonnance.medications}
+              onEmitNotification={onEmitNotification}
+            />
           )}
         </div>
       )}
