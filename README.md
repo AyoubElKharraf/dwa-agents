@@ -211,6 +211,27 @@ npm run dev
 
 ---
 
+## 📂 7. Structure du Projet (Guide Visiteur)
+
+```text
+agent_multimodal_sante/
+├── demo-agent-sante/              # Application web principale (React + TypeScript + Vite)
+│   ├── src/
+│   │   ├── agents/                # 1 Orchestrateur + 7 Agents spécialisés (Vision, DCI, RAG, Pharmaco, Validation, Génération, Vocal)
+│   │   ├── components/            # Composants UI (OrdonnanceView, MedicationExpiryTrackerBar, ArabicVoiceModal, ScanModal, Trace)
+│   │   ├── i18n/                  # Contexte global & dictionnaire FR / AR / EN (RTL/LTR)
+│   │   ├── services/              # Clients API (/api/claude, chat médical, suivi de traitement)
+│   │   └── types/                 # Types partagés (SharedState, MedicationItem, OrdonnanceData)
+│   ├── vite.config.ts             # Serveur Vite + proxy sécurisé /api/claude
+│   └── .env.example               # Modèle de configuration (sans secret)
+├── rapport/                       # Rapport académique LaTeX (main.tex, main.pdf, figures)
+├── backend_proxy/                 # Exemple d'Edge Function Supabase pour déploiement cloud
+├── PROJECT_PROGRESS.md            # Journal d'avancement du projet
+└── .gitignore                     # Protection des secrets (.env.local), node_modules et artefacts
+```
+
+---
+
 ## 🔒 8. Confidentialité, Données Fictives & Conformité (RGPD / Loi 09-08)
 * **Données de démonstration fictives :** Les profils patients, ordonnances d'exemple et numéros d'urgence présents par défaut sont purement fictifs.
 * **Architecture Prototype vs Production :** Le stockage dans `localStorage` et le proxy Vite `/api/claude` sont destinés au prototype de démonstration. Une mise en production hospitalière requiert un stockage chiffré au repos, un contrôle d'accès (RBAC), un journal d'audit serveur et un proxy Edge Function authentifié (`backend_proxy/claude-edge-function.ts`) conformes au **RGPD** et à la **Loi marocaine 09-08**.

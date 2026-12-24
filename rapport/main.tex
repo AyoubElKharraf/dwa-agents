@@ -1,0 +1,631 @@
+\documentclass[12pt,a4paper]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage{geometry}
+\geometry{top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.5cm}
+
+\usepackage{microtype}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, fit}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+
+\definecolor{primaryBlue}{HTML}{1E4D6B}
+\definecolor{accentTeal}{HTML}{0F766E}
+\definecolor{lightBg}{HTML}{F4F8FA}
+\definecolor{darkText}{HTML}{1F2937}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=primaryBlue,
+  urlcolor=accentTeal,
+  citecolor=primaryBlue,
+  pdftitle={Rapport de Projet - MarocPulse Sante},
+  pdfauthor={EL KHARRAF Ayoub}
+}
+
+\setlength{\headheight}{14pt}
+\setlength{\emergencystretch}{2em}
+\linespread{1.15}
+\setlength{\parskip}{0.35em}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{primaryBlue} Master IADS -- M2I (S3) | Automation \& Agentic AI}
+\fancyhead[R]{\small\color{primaryBlue} MarocPulse Sant\'e}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\begin{document}
+
+% =========================================================================
+% PAGE DE GARDE (Template inspire de ELKHARRAF_OUHMMOU_RAPPORT.pdf)
+% =========================================================================
+\begin{titlepage}
+\noindent
+\begin{minipage}[c]{0.18\textwidth}
+  \centering
+  \includegraphics[width=2.1cm]{logo_ump.jpeg}
+\end{minipage}%
+\begin{minipage}[c]{0.64\textwidth}
+  \centering
+  {\large\textbf{Universit\'e Mohammed Premier}}\\[0.15cm]
+  {\normalsize Facult\'e des Sciences d'Oujda}\\[0.1cm]
+  {\normalsize\textit{D\'epartement d'Informatique}}
+\end{minipage}%
+\begin{minipage}[c]{0.18\textwidth}
+  \centering
+  \includegraphics[width=2.1cm]{logo_fso.jpeg}
+\end{minipage}\\[0.35cm]
+{\color{primaryBlue}\rule{\textwidth}{1.2pt}}\\[1.3cm]
+\centering
+
+{\LARGE\textbf{RAPPORT DE PROJET}}\\[0.4cm]
+{\large\textit{Module : Automation \& Agentic AI (Master IADS -- M2I, S3)}}\\[1.2cm]
+
+\begin{tcolorbox}[
+  colback=lightBg,
+  colframe=primaryBlue,
+  boxrule=1.2pt,
+  arc=3pt,
+  left=12pt, right=12pt, top=16pt, bottom=16pt
+]
+\centering
+{\Large\bfseries\color{primaryBlue} MarocPulse Sant\'e :}\\[0.35cm]
+{\Large\bfseries\color{primaryBlue} Syst\`eme Multi-Agents M\'edical Multimodal \& Pharmacovigilance en Darija, Fran\c{c}ais et Anglais}\\[0.45cm]
+{\normalsize Conception, orchestration et d\'eploiement d'une plateforme d'assistance m\'edicamenteuse bas\'ee sur Claude Vision, RAG pharmacologique, suivi temps r\'eel et synth\`ese vocale}
+\end{tcolorbox}
+
+\vspace{0.9cm}
+{\normalsize\textit{Application : analyse de bo\^ites de m\'edicaments, lecture d'ordonnances, dossier m\'edical intelligent et alerte SOS}}\\[1.8cm]
+
+\begin{flushleft}
+\hspace{1.5cm}\textbf{R\'ealis\'e par :}\\[0.2cm]
+\hspace{2.2cm}$\bullet$ \textbf{EL KHARRAF Ayoub}\\[0.6cm]
+\hspace{1.5cm}\textbf{Encadr\'e par :}\\[0.2cm]
+\hspace{2.2cm}$\bullet$ \textbf{Prof. Imane Lahbari}
+\end{flushleft}
+
+\vfill
+{\color{primaryBlue}\rule{\textwidth}{1.2pt}}\\[0.4cm]
+{\large Ann\'ee universitaire : \textbf{2026--2027}}
+\end{titlepage}
+
+% =========================================================================
+% PRELIMINAIRES
+% =========================================================================
+\pagenumbering{roman}
+
+\chapter*{Remerciements}
+\addcontentsline{toc}{chapter}{Remerciements}
+Nous remercions chaleureusement \textbf{Prof. Imane Lahbari} ainsi que l'ensemble de l'\'equipe p\'edagogique du Master IADS -- M2I de la Facult\'e des Sciences d'Oujda pour la qualit\'e de l'encadrement dans le module \textit{Automation \& Agentic AI}. Ce projet nous a permis de mettre en pratique les architectures multi-agents modernes sur un cas d'usage concret \`a fort impact social au Maroc.
+
+Nos remerciements vont \'egalement aux communaut\'es open-source (React, TypeScript, Vite, Tailwind CSS) et aux fournisseurs de mod\`eles multimodaux et de bases m\'edicales publiques (ANSM, OpenFDA) qui rendent possible le d\'eveloppement rapide de prototypes reproductibles.
+
+\chapter*{R\'esum\'e}
+\addcontentsline{toc}{chapter}{R\'esum\'e}
+L'autom\'edication, les erreurs de posologie et les interactions m\'edicamenteuses repr\'esentent un enjeu majeur de sant\'e publique, aggrav\'e par la barri\`ere linguistique lorsque les notices sont r\'edig\'ees uniquement en fran\c{c}ais ou en termes techniques. Ce rapport pr\'esente \textbf{MarocPulse Sant\'e}, un syst\`eme multi-agents m\'edical multimodal con\c{c}u pour analyser des photographies de m\'edicaments, structurer des ordonnances et vulgariser les consignes de prise en \textbf{Darija marocaine}, \textbf{fran\c{c}ais} et \textbf{anglais}, \`a l'\'ecrit comme \`a l'oral.
+
+L'architecture repose sur un \textbf{Orchestrateur Central} (\texttt{HealthOrchestrator}) qui coordonne \textbf{7 agents sp\'ecialis\'es} autour d'une m\'emoire partag\'ee typ\'ee (\texttt{SharedState}) et d'un journal d'audit (\texttt{executionTrace}) : Vision \& OCR (\texttt{claude-sonnet-4-6}), Identification pharmaceutique (DCI, dosage, forme), RAG documentaire, Pharmacovigilance (croisement avec le dossier patient), Validation anti-hallucination, G\'en\'eration multilingue et Synth\`ese vocale. L'application web React/TypeScript int\`egre quatre services interconnect\'es : \textbf{Accueil Sant\'e}, \textbf{Dwak IA} (scan multi-bo\^ites + alerte danger + bouton SOS 141), \textbf{Ordonnance Patient} (suivi temps r\'eel avec chrono et cloche de notifications J-1/Fin) et \textbf{Profil M\'edical} (import automatique de PDF/images avec cache multilingue).
+
+\vspace{0.4cm}
+\noindent\textbf{Mots-cl\'es :} IA Agentique, Syst\`eme Multi-Agents, Multimodalit\'e, Vision OCR, Pharmacovigilance, RAG, Darija marocaine, Claude Vision, Suivi temps r\'eel, Sant\'e num\'erique.
+
+\tableofcontents
+\listoffigures
+\listoftables
+\clearpage
+
+\pagenumbering{arabic}
+
+% =========================================================================
+% CHAPITRE 1
+% =========================================================================
+\chapter{Introduction g\'en\'erale et probl\'ematique}
+
+\section{Contexte du projet}
+Au Maroc, une grande partie des patients --- notamment les personnes \^ag\'ees ou peu familiaris\'ees avec la terminologie m\'edicale fran\c{c}aise --- \'eprouve des difficult\'es \`a lire les bo\^ites de m\'edicaments, d\'echiffrer les ordonnances manuscrites ou comprendre les notices pharmaceutiques. Parall\`element, le d\'eveloppement rapide des grands mod\`eles de langage multimodaux (VLM/LLM) et des architectures agentiques ouvre la voie \`a des assistants intelligents capables de percevoir une image, raisonner sur des r\`egles cliniques et r\'epondre dans la langue maternelle de l'utilisateur.
+
+\section{Probl\'ematique}
+Un simple chatbot monolithique posant directement une r\'eponse \`a partir d'une image pr\'esente trois risques majeurs dans un contexte m\'edical :
+\begin{enumerate}
+  \item \textbf{Hallucination clinique :} un mod\`ele unique peut inventer un dosage ou omettre une contre-indication.
+  \item \textbf{Absence de m\'emoire patient :} un conseil g\'en\'erique ignore les allergies (ex. p\'enicilline), la fonction r\'enale ou les traitements chroniques en cours.
+  \item \textbf{Manque d'accessibilit\'e :} une r\'eponse purement textuelle et technique exclut les utilisateurs ayant besoin d'une explication simple en Darija orale.
+\end{enumerate}
+\textit{Comment concevoir un syst\`eme multi-agents fiable, tra\c{c}able et multilingue capable d'extraire des donn\'ees m\'edicamenteuses depuis des images ou PDF, de v\'erifier les risques selon le profil patient et de restituer une assistance claire en Darija, fran\c{c}ais et anglais ?}
+
+\section{Objectifs et int\'er\^et du projet}
+Les objectifs principaux de \textbf{MarocPulse Sant\'e} sont :
+\begin{itemize}
+  \item \textbf{Percevoir et structurer :} analyser une ou plusieurs photos de bo\^ites de m\'edicaments, d'ordonnances ou de dossiers m\'edicaux (images et PDF).
+  \item \textbf{S\'ecuriser par pharmacovigilance :} croiser les principes actifs (DCI) avec des sources m\'edicales officielles (RAG) et le profil du patient (allergies, pathologies, grossesse, fonction r\'enale/h\'epatique).
+  \item \textbf{Assister en temps r\'eel :} suivre la dur\'ee des traitements prescrits avec alertes J-1 et fin de traitement, et d\'eclencher un protocole SOS (SAMU 141 + contact d'urgence) en cas de prise dangereuse.
+  \item \textbf{Rendre accessible :} offrir une interface 100\,\% trilingue (\texttt{FR / AR / EN} avec gestion RTL) et une interaction vocale bidirectionnelle.
+\end{itemize}
+
+\begin{tcolorbox}[colback=lightBg, colframe=accentTeal, title=\textbf{Garde-fou \'ethique et clinique}]
+MarocPulse Sant\'e est un outil p\'edagogique d'assistance et de pr\'evention. Il \textbf{ne se substitue en aucun cas} \`a l'avis, au diagnostic ou \`a la prescription d'un m\'edecin ou d'un pharmacien dipl\^om\'e.
+\end{tcolorbox}
+
+% =========================================================================
+% CHAPITRE 2
+% =========================================================================
+\chapter{\'Etat de l'art}
+
+\section{Approches classiques de lecture de m\'edicaments et OCR}
+Les premi\`eres applications d'aide \`a l'observance m\'edicamenteuse reposaient sur la lecture de codes-barres (DataMatrix) ou sur des moteurs OCR classiques (Tesseract). Si ces solutions fonctionnent sur du texte imprim\'e bien cadr\'e, elles \'echouent face aux reflets sur les blisters, aux bo\^ites orient\'ees sous diff\'erents angles ou aux ordonnances manuscrites.
+
+\section{Mod\`eles multimodaux (VLM) et syst\`emes agentiques}
+L'arriv\'ee des mod\`eles multimodaux natifs (GPT-4o, Gemini, Claude Vision) permet d'unifier la perception visuelle et la compr\'ehension s\'emantique. Toutefois, la litt\'erature r\'ecente en IA agentique montre que la d\'ecomposition d'une t\^ache complexe en \textbf{agents sp\'ecialis\'es} (extraction, recherche documentaire RAG, v\'erification des r\`egles, validation critique) r\'eduit fortement les hallucinations par rapport \`a un appel LLM unique (\textit{single-prompt}).
+
+\section{Positionnement de MarocPulse Sant\'e}
+Contrairement aux applications g\'en\'eriques (rappel de pilules sans IA ou traducteurs simples), MarocPulse combine :
+\begin{itemize}
+  \item Une \textbf{cha\^ine multi-agents modulaire} dot\'ee d'un agent de validation ind\'ependant et d'un journal d'audit visible par l'utilisateur.
+  \item Une \textbf{adaptation linguistique et culturelle au contexte marocain} (Darija marocaine, num\'eros d'urgence nationaux 141, couverture CNSS/AMO).
+  \item Une \textbf{interface unifi\'ee} reliant dossier m\'edical, scan multi-bo\^ites, suivi d'ordonnance et assistant vocal.
+\end{itemize}
+
+% =========================================================================
+% CHAPITRE 3
+% =========================================================================
+\chapter{Analyse des besoins et sp\'ecifications}
+
+\section{Utilisateurs cibles}
+\begin{itemize}
+  \item \textbf{Patients et aidants familiaux :} souhaitent comprendre rapidement leurs m\'edicaments, v\'erifier les risques et recevoir des rappels en Darija, fran\c{c}ais ou anglais.
+  \item \textbf{\'Etudiants / \'evaluateurs techniques :} observent la tra\c{c}abilit\'e des d\'ecisions multi-agents via le journal d'audit en direct.
+\end{itemize}
+
+\section{Besoins fonctionnels}
+\begin{enumerate}
+  \item \textbf{Dwak IA :} import de 1 \`a 5 images de m\'edicaments, extraction de chaque m\'edicament, s\'election interactive, explication dédi\'ee par m\'edicament, lecture vocale et alerte danger avec d\'eclenchement SOS.
+  \item \textbf{Ordonnance Patient :} extraction du m\'edecin, date, patient, consignes et m\'edicaments ; v\'erification pharmacologique ; suivi temps r\'eel avec chrono, simulation acc\'el\'er\'ee et cloche de notifications globale.
+  \item \textbf{Profil M\'edical :} gestion du dossier clinique complet (identit\'e, DFG r\'enal, foie, grossesse/allaitement, traitements, allergies s\'epar\'ees) et remplissage automatique depuis un PDF ou une image.
+  \item \textbf{Assistant Vocal (\texttt{AUDIO}) \& Chat IA :} prise de parole au micro ou saisie texte, r\'eponse contextuelle avec scripts synchronis\'es \texttt{Darija / FR / EN}.
+\end{enumerate}
+
+\section{Besoins non fonctionnels et contraintes}
+\begin{itemize}
+  \item \textbf{S\'ecurit\'e des cl\'es API :} aucune cl\'e secr\`ete (\texttt{ANTHROPIC\_API\_KEY}) ne doit \^etre expos\'ee dans le bundle navigateur.
+  \item \textbf{R\'esilience (Fallbacks) :} fonctionnement assur\'e m\^eme en cas de coupure d'API externe (OpenFDA, microphone).
+  \item \textbf{Accessibilit\'e et i18n :} bascule instantan\'ee \texttt{FR / AR / EN} avec inversion RTL propre, tout en gardant les dosages et num\'eros en LTR.
+\end{itemize}
+
+% =========================================================================
+% CHAPITRE 4
+% =========================================================================
+\chapter{Donn\'ees et pr\'eparation des donn\'ees}
+
+\section{Sources et nature des donn\'ees}
+Le syst\`eme traite trois types d'entr\'ees multimodales :
+\begin{itemize}
+  \item \textbf{Images cliniques :} photographies de bo\^ites (ex. Ibuprof\`ene 400\,mg, Kard\'egic 75\,mg), ordonnances imprim\'ees ou manuscrites (formats JPEG, PNG, WebP).
+  \item \textbf{Documents PDF :} comptes rendus ou fiches de profil m\'edical import\'es directement dans le module Profil.
+  \item \textbf{Donn\'ees structur\'ees de r\'ef\'erence :} monographies pharmacologiques (ANSM/Vidal int\'egr\'ees localement) et fiches produits OpenFDA.
+\end{itemize}
+
+\section{Pr\'etraitement, OCR et normalisation}
+Lorsqu'un fichier est s\'electionn\'e c\^ot\'e client, il est converti via \texttt{FileReader} en Data URL Base64. L'agent \texttt{VisionOcrAgent} d\'etecte automatiquement le \texttt{mimeType} exact (\texttt{image/jpeg}, \texttt{image/png}, \texttt{image/webp} ou \texttt{application/pdf}) afin d'\'eviter toute erreur de d\'ecodage c\^ot\'e mod\`ele.
+
+Ensuite, \texttt{IdentificationAgent} nettoie les sorties brutes (extraction JSON robuste par expression r\'eguli\`ere et \texttt{JSON.stringify} pour prot\'eger les sauts de ligne) et normalise chaque ligne en un objet typ\'e \texttt{MedicationItem} (nom commercial, DCI, dosage, forme gal\'enique, posologie, dur\'ee).
+
+\section{Jeu de fixtures et validation}
+Pour les tests reproductibles, des fixtures d\'eterministes (\texttt{ORDONNANCE\_FIXTURES}) couvrent les ordonnances \`a dur\'ees explicites, l'absence de date d'expiration et les m\'edicaments expir\'es.
+
+% =========================================================================
+% CHAPITRE 5
+% =========================================================================
+\chapter{\'Etude et justification des techniques et mod\`eles utilis\'es}
+
+\section{Choix du mod\`ele multimodal : Claude Sonnet 4.6}
+Au d\'emarrage du projet, deux API ont \'et\'e \'evalu\'ees : une passerelle tierce (Coarena / \texttt{gemini-3-8-flash}) et l'API officielle **Anthropic Claude** (\texttt{claude-sonnet-4-6}). Lors des tests r\'eels, Coarena a pr\'esent\'e une indisponibilit\'e (\texttt{HTTP 503 maintenance\_mode}), tandis que \texttt{claude-sonnet-4-6} a fourni des extractions OCR et JSON fiables sur les images JPEG/WebP et les documents PDF natifs. Nous avons donc unifi\'e l'ensemble des agents IA sur \texttt{claude-sonnet-4-6}.
+
+\section{Comparatif des briques logicielles retenues}
+\begin{table}[H]
+\centering
+\caption{Comparaison et justification des choix technologiques}
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+\textbf{Domaine} & \textbf{Choix retenu} & \textbf{Justification} \\
+\midrule
+Frontend & React 19 + TypeScript + Vite 8 & Typage strict des \'etats partag\'es, rechargement rapide et proxy serveur int\'egr\'e. \\
+Mod\`ele VLM/LLM & Anthropic \texttt{claude-sonnet-4-6} & Support natif Vision (JPEG/PNG/WebP) + PDF (\texttt{document}), excellente ma\^itrise du fran\c{c}ais et de la Darija. \\
+Synth\`ese / Capture vocale & Web Speech API & Fonctionne nativement dans le navigateur sans cl\'e cloud suppl\'ementaire ni co\^ut r\'ecurrent. \\
+Persistance prototype & \texttt{localStorage} & Confidentialit\'e locale imm\'ediate sans serveur de base de donn\'ees externe pour le MVP. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =========================================================================
+% CHAPITRE 6
+% =========================================================================
+\chapter{Conception et architecture multiniveau du syst\`eme agentique}
+
+Ce chapitre d\'etaille les architectures r\'eellement impl\'ement\'ees dans le code source de \textbf{MarocPulse Sant\'e}.
+
+\section{Architecture globale et logicielle}
+L'application adopte une architecture \textbf{modulaire en couches} coupl\'ee \`a un \textbf{proxy serveur l\'eger} int\'egr\'e dans Vite :
+\begin{enumerate}
+  \item \textbf{Couche Pr\'esentation (UI React) :} 4 vues principales, modales (\path{ScanModal}, \path{ArabicVoiceModal}), suivi temps r\'eel (\path{MedicationExpiryTrackerBar}) et contexte global \path{LanguageContext}.
+  \item \textbf{Couche Orchestration \& Agents :} \path{HealthOrchestrator} coordonnant les 7 agents sp\'ecialis\'es via \path{SharedState}.
+  \item \textbf{Couche Services \& Proxy :} \path{claudeService.ts}, \path{agentService.ts}, ainsi que \path{medicationTrackerService.ts} et le middleware serveur \path{/api/claude} dans \path{vite.config.ts}.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\resizebox{0.96\linewidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.75cm,
+  box/.style={rectangle, draw=primaryBlue, fill=lightBg, rounded corners=4pt, text width=12.5cm, minimum height=0.95cm, align=center, font=\small}
+]
+  \node[box] (ui) {\textbf{Couche Pr\'esentation (React + TypeScript + Tailwind + i18n FR/AR/EN)}\\Accueil Sant\'e $\bullet$ Dwak IA $\bullet$ Ordonnance Patient $\bullet$ Profil M\'edical $\bullet$ Modale Audio};
+  \node[box, below=of ui] (orch) {\textbf{Couche Orchestration Multi-Agents (\texttt{HealthOrchestrator})}\\M\'emoire partag\'ee \texttt{SharedState} $\bullet$ Journal \texttt{executionTrace} $\bullet$ 7 Agents sp\'ecialis\'es};
+  \node[box, below=of orch] (srv) {\textbf{Couche Services \& S\'ecurit\'e}\\Proxy Vite \texttt{/api/claude} (cl\'e serveur) $\bullet$ \texttt{localStorage} (Profil/Chronos/Notifs) $\bullet$ OpenFDA / Web Speech};
+
+  \draw[-{Stealth}, thick, primaryBlue] (ui) -- (orch);
+  \draw[-{Stealth}, thick, primaryBlue] (orch) -- (srv);
+\end{tikzpicture}%
+}
+\caption{Architecture logicielle en couches de MarocPulse Sant\'e}
+\end{figure}
+
+\section{Architecture des donn\'ees}
+Les donn\'ees suivent un pipeline \textbf{ETL l\'eger c\^ot\'e client} : acquisition multimodale (images/PDF), encodage Base64 avec d\'etection du \texttt{mimeType}, extraction OCR (\texttt{VisionOcrAgent}), structuration JSON (\texttt{IdentificationAgent}) et validation de sch\'ema TypeScript. Les profils m\'edicaux incluent un cache multilingue (\texttt{localized.fr/ar/en}) permettant une traduction instantan\'ee sans r\'e-inf\'erence.
+
+\section{Architecture des mod\`eles IA}
+Le c\oe ur d'inf\'erence repose sur un mod\`ele multimodal unique (\texttt{claude-sonnet-4-6}) exploit\'e selon trois modalit\'es :
+\begin{itemize}
+  \item \textbf{Computer Vision \& Document Understanding :} lecture de bo\^ites de m\'edicaments, d'ordonnances et de PDF de dossiers m\'edicaux.
+  \item \textbf{NLP \& Prompt Engineering :} r\^oles syst\`eme stricts (\textit{JSON-only}, validation pharmacologique, vulgarisation en Darija/FR/EN, adaptation orale).
+  \item \textbf{R\`egles d\'eterministes hybrides :} croisement pharmacologique par r\`egles cliniques explicites (\texttt{PharmacologyAgent}) et calcul d'\'echeances (\texttt{medicationTrackerService}).
+\end{itemize}
+
+\section{Architecture interne des agents}
+Le syst\`eme s'articule autour de \textbf{1 Orchestrateur} et \textbf{7 Agents autonomes} :
+
+\renewcommand{\arraystretch}{1.35}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{3.2cm}|>{\raggedright\arraybackslash}p{3.8cm}|>{\raggedright\arraybackslash}p{3.5cm}|>{\raggedright\arraybackslash}p{3.8cm}|}
+\hline
+\textbf{Agent} & \textbf{R\^ole \& Objectif} & \textbf{Entr\'ees / Sorties} & \textbf{Outils \& Interactions} \\
+\hline
+\endfirsthead
+\hline
+\textbf{Agent} & \textbf{R\^ole \& Objectif} & \textbf{Entr\'ees / Sorties} & \textbf{Outils \& Interactions} \\
+\hline
+\endhead
+\textbf{Orchestrateur} \newline {\footnotesize\path{HealthOrchestrator}} & Coordonner le cycle de vie et maintenir \path{SharedState}. & \textbf{Entr\'ee :} Images/Texte. \newline \textbf{Sortie :} \path{SharedState} + \path{executionTrace}. & Appelle s\'equentiellement et conditionnellement les 7 agents. \\
+\hline
+\textbf{1. Vision \& OCR} \newline {\footnotesize\path{VisionOcrAgent}} & Extraire le texte brut des bo\^ites ou ordonnances. & \textbf{Entr\'ee :} Data URL(s). \newline \textbf{Sortie :} \path{rawText}, \path{confidenceScore}. & \path{callClaude} (blocs \texttt{image}) ; repli s\'ecuris\'e si erreur. \\
+\hline
+\textbf{2. Identification} \newline {\footnotesize\path{IdentificationAgent}} & Normaliser les m\'edicaments (DCI, dosage, posologie). & \textbf{Entr\'ee :} \path{rawText}. \newline \textbf{Sortie :} \path{MedicationItem[]}, \path{OrdonnanceData}. & \path{callClaude} (JSON strict, \texttt{maxTokens: 2048}). \\
+\hline
+\textbf{3. RAG} \newline {\footnotesize\path{RagAgent}} & Rattacher des monographies officielles v\'erifiables. & \textbf{Entr\'ee :} {\footnotesize\texttt{MedicationItem[]}}. \newline \textbf{Sortie :} {\footnotesize\texttt{RagEvidenceSource[]}}. & Base documentaire ANSM/Vidal ; alimente Pharmacologie et Validation. \\
+\hline
+\textbf{4. Pharmacologie} \newline {\footnotesize\path{PharmacologyAgent}} & D\'etecter interactions, doublons et contre-indications. & \textbf{Entr\'ee :} M\'edicaments, RAG, {\footnotesize\texttt{patientProfile}}. \newline \textbf{Sortie :} {\footnotesize\texttt{PharmacologyAlert[]}}. & Moteur de r\`egles cliniques (ex. P\'enicilline, AINS). \\
+\hline
+\textbf{5. Validation} \newline {\footnotesize\path{ValidationAgent}} & Garde-fou anti-hallucination et coh\'erence globale. & \textbf{Entr\'ee :} M\'edicaments, RAG, score OCR. \newline \textbf{Sortie :} \texttt{VALIDATED} / \texttt{REJECTED}. & \path{callClaude} (audit s\'emantique) + r\`egles de seuil OCR ($\ge 0.5$). \\
+\hline
+\textbf{6. G\'en\'eration} \newline {\footnotesize\path{GenerationAgent}} & Vulgariser les consignes en Darija, FR et EN. & \textbf{Entr\'ee :} M\'edicaments, alertes. \newline \textbf{Sortie :} {\footnotesize\texttt{MultilingualOutput}}. & \path{callClaude} ; fournit le texte affich\'e et \`a lire. \\
+\hline
+\textbf{7. Agent Vocal} \newline {\footnotesize\path{VoiceAgent}} & Adapter le texte pour l'oral et lire \`a voix haute. & \textbf{Entr\'ee :} Texte + langue. \newline \textbf{Sortie :} Flux audio navigateur. & \path{callClaude} + Web Speech API (\texttt{ar-MA/fr-FR/en-US}). \\
+\hline
+\caption{Description d\'etaill\'ee des 8 entit\'es du syst\`eme agentique}
+\end{longtable}
+\renewcommand{\arraystretch}{1.0}
+
+\section{Architecture d'orchestration}
+L'orchestration suit un \textbf{workflow hybride (parall\`ele + s\'equentiel + conditionnel)} :
+\begin{itemize}
+  \item \textbf{Parall\`ele :} en mode multi-images, \texttt{VisionOcrAgent.analyzeImage} s'ex\'ecute en parall\`ele via \texttt{Promise.all} sur toutes les photos import\'ees.
+  \item \textbf{S\'equentiel :} Identification $\rightarrow$ RAG $\rightarrow$ Pharmacologie $\rightarrow$ Validation.
+  \item \textbf{Conditionnel :} si \texttt{ValidationAgent} renvoie \texttt{REJECTED}, l'orchestrateur d\'eclenche un arr\^et d'urgence et bloque l'\'etape de g\'en\'eration afin d'\'eviter toute hallucination.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\resizebox{0.98\linewidth}{!}{%
+\begin{tikzpicture}[
+  agent/.style={rectangle, draw=accentTeal, fill=lightBg, rounded corners=3pt, minimum width=2.8cm, minimum height=0.95cm, align=center, font=\footnotesize},
+  orch/.style={rectangle, draw=primaryBlue, fill=primaryBlue!12, rounded corners=4pt, minimum width=13.2cm, minimum height=0.9cm, align=center, font=\small\bfseries}
+]
+  \node[orch] (orchestrator) at (0, 0) {Orchestrateur Central (\texttt{HealthOrchestrator}) $\longleftrightarrow$ M\'emoire Partag\'ee (\texttt{SharedState})};
+
+  \node[agent] (a1) at (-5.1, -1.6) {1. Vision/OCR\\(Parall\`ele)};
+  \node[agent] (a2) at (-1.7, -1.6) {2. Identif.\\DCI};
+  \node[agent] (a3) at (1.7, -1.6) {3. RAG\\ANSM/Vidal};
+  \node[agent] (a4) at (5.1, -1.6) {4. Pharmaco\\Risques};
+
+  \node[agent] (a5) at (-4.8, -3.5) {5. Validation\\(Stop si REJECTED)};
+  \node[agent] (a6) at (0.8, -3.5) {6. G\'en\'eration\\Darija/FR/EN};
+  \node[agent] (a7) at (4.8, -3.5) {7. Vocal\\TTS};
+
+  \draw[-{Stealth}, thick] (a1) -- (a2);
+  \draw[-{Stealth}, thick] (a2) -- (a3);
+  \draw[-{Stealth}, thick] (a3) -- (a4);
+  \draw[-{Stealth}, thick] (a4.south) -- ++(0,-0.45) -| (a5.north);
+  \draw[-{Stealth}, thick, dashed] (a5) -- node[above=2pt, font=\tiny]{si VALIDATED} (a6);
+  \draw[-{Stealth}, thick] (a6) -- (a7);
+\end{tikzpicture}%
+}
+\caption{Flux d'orchestration multi-agents et boucle de validation}
+\end{figure}
+
+\section{Architecture multi-agents}
+Le mod\`ele retenu est une architecture \textbf{centralis\'ee de type Supervisor / Blackboard} : aucun agent ne communique directement de mani\`ere anarchique avec un autre. Chaque agent lit et enrichit \texttt{SharedState} sous le contr\^ole de l'Orchestrateur, garantissant l'ordre d'ex\'ecution et l'auditabilit\'e.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.98\linewidth}{!}{%
+\begin{tikzpicture}[
+  userbox/.style={rectangle, draw=primaryBlue, fill=primaryBlue!8, rounded corners=4pt, text width=11cm, minimum height=0.9cm, align=center, font=\small},
+  orchbox/.style={rectangle, draw=primaryBlue, fill=primaryBlue!15, rounded corners=4pt, text width=14.6cm, minimum height=1.2cm, align=center, font=\small},
+  ag/.style={rectangle, draw=accentTeal, fill=lightBg, rounded corners=3pt, minimum width=1.9cm, minimum height=1.15cm, align=center, font=\scriptsize},
+  statebox/.style={rectangle, draw=primaryBlue, fill=accentTeal!12, rounded corners=4pt, text width=9.5cm, minimum height=0.85cm, align=center, font=\small\bfseries}
+]
+  \node[userbox] (usr) at (0, 0) {\textbf{UTILISATEUR (Images / Texte / Voix)}\\Langues : Darija marocaine / FR / EN};
+
+  \node[orchbox] (orch) at (0, -1.8) {\textbf{AGENT ORCHESTRATEUR (Coordinateur)}\\$\bullet$ Maintient l'\'etat centralis\'e (\texttt{SharedState}) \& le journal d'audit (\texttt{executionTrace})\\$\bullet$ G\`ere le routage conditionnel, la reprise sur erreur (fallbacks) \& la synchronisation};
+
+  \node[ag] (g1) at (-6.3, -4.1) {\textbf{1. Vision}\\\textbf{\& OCR}};
+  \node[ag] (g2) at (-4.2, -4.1) {\textbf{2. Identif.}\\\textbf{DCI}};
+  \node[ag] (g3) at (-2.1, -4.1) {\textbf{3. RAG}\\\textbf{Document.}};
+  \node[ag] (g4) at (0.0,  -4.1) {\textbf{4. Pharmaco}\\\textbf{Risques}};
+  \node[ag] (g5) at (2.1,  -4.1) {\textbf{5. Validat.}\\\textbf{Anti-Hallu}};
+  \node[ag] (g6) at (4.2,  -4.1) {\textbf{6. G\'en\'erat.}\\\textbf{Multi-Lng}};
+  \node[ag] (g7) at (6.3,  -4.1) {\textbf{7. Vocal}\\\textbf{TTS Darija}};
+
+  \node[statebox] (st) at (0, -6.1) {Lecture \& Enrichissement Atomique de \texttt{SharedState}};
+
+  \draw[-{Stealth}, thick, primaryBlue] (usr.south) -- (orch.north);
+
+  \foreach \x/\n in {-6.3/1, -4.2/2, -2.1/3, 0.0/4, 2.1/5, 4.2/6, 6.3/7} {
+    \draw[-{Stealth}, thick, accentTeal] (\x, -2.42) -- node[right, font=\tiny]{(\n)} (\x, -3.5);
+    \draw[-{Stealth}, thick, gray!70] (\x, -4.7) -- (\x, -5.25);
+  }
+  \draw[thick, gray!70] (-6.3, -5.25) -- (6.3, -5.25);
+  \draw[-{Stealth}, thick, primaryBlue] (0, -5.25) -- (st.north);
+\end{tikzpicture}%
+}
+\caption{Sch\'ema Global de l'Architecture Multi-Agents (adapt\'e du \texttt{README.md})}
+\end{figure}
+
+\section{Architecture m\'emoire et RAG}
+\begin{itemize}
+  \item \textbf{M\'emoire de travail (Working Memory) :} l'objet immuable \texttt{SharedState} durant une session de scan.
+  \item \textbf{M\'emoire long terme (Long-Term Memory) :} persistance dans \texttt{localStorage} du profil m\'edical (\texttt{marocpulse\_patient\_profile}), des chronos (\texttt{marocpulse\_tracker\_*}) et des notifications (\texttt{marocpulse\_notifications}).
+  \item \textbf{RAG pharmacologique :} \texttt{RagAgent} ancre les mol\'ecules identifi\'ees sur des monographies officielles (ANSM/Vidal) avec citation explicite de la source.
+\end{itemize}
+
+\section{Architecture d'int\'egration et de s\'ecurit\'e}
+\begin{itemize}
+  \item \textbf{Proxy REST/JSON s\'ecuris\'e :} la route \texttt{/api/claude} injecte \texttt{ANTHROPIC\_API\_KEY} c\^ot\'e serveur depuis \texttt{.env.local} (exclu par \texttt{.gitignore}).
+  \item \textbf{Guardrails \& Human-in-the-Loop :} seuil de confiance OCR, verdict \texttt{ValidationAgent}, avertissements m\'edicaux obligatoires et confirmation utilisateur (\textit{« Avez-vous d\'ej\`a pris ces m\'edicaments ? Oui/Non »}) avant d\'eclenchement des liens d'urgence \texttt{SOS 141}.
+  \item \textbf{Audit Trail :} chaque \'etape horodat\'ee est affich\'ee dans \texttt{ExecutionTracePanel}.
+\end{itemize}
+
+\section{Architecture de d\'eploiement}
+Le projet s'ex\'ecute localement via Vite (\texttt{npm run dev} sur \texttt{localhost:5173}) avec build statique optimis\'e (\texttt{npm run build}). Une Edge Function Supabase (\texttt{backend\_proxy/claude-edge-function.ts}) est \'egalement fournie dans le d\'ep\^ot pour un portage cloud.
+
+\section{Architectures non applicables}
+Afin de ne pas complexifier artificiellement ce prototype MVP :
+\begin{itemize}
+  \item \textbf{Vector Store dense (Pinecone/FAISS) et Fine-tuning :} non n\'ecessaires, car l'ancrage RAG porte sur un r\'ef\'erentiel cibl\'e de DCI et les capacit\'es natives de \texttt{claude-sonnet-4-6} suffisent sans r\'e-entra\^inement co\^uteux.
+  \item \textbf{Docker / Kubernetes :} non requis pour une application client React/Vite avec proxy serveur l\'eger en environnement acad\'emique.
+\end{itemize}
+
+\section{Tableau r\'ecapitulatif des choix techniques}
+\begin{table}[H]
+\centering
+\caption{Synth\`ese des choix techniques par niveau architectural}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{2.5cm}|>{\raggedright\arraybackslash}p{3.4cm}|>{\raggedright\arraybackslash}p{3.5cm}|>{\raggedright\arraybackslash}X|}
+\hline
+\textbf{Niveau} & \textbf{Technique retenue} & \textbf{R\^ole dans le projet} & \textbf{Justification} \\
+\hline
+Donn\'ees & Data URL Base64, OCR, JSON strict & Acquisition images/PDF et structuration & Pr\'eserve le \texttt{mimeType} exact et fiabilise le parsing. \\
+\hline
+Mod\`eles IA & Claude Sonnet 4.6 (VLM/LLM) & Vision, PDF, NLP et g\'en\'eration & Haute pr\'ecision multimodale et ma\^itrise de la Darija. \\
+\hline
+Agents & 7 agents sp\'ecialis\'es + r\`egles & S\'eparation des responsabilit\'es cliniques & R\'eduit les erreurs et isole chaque \'etape. \\
+\hline
+Orchestration & Workflow hybride + \path{SharedState} & Coordination et arr\^et conditionnel & Contr\^ole strict et tra\c{c}abilit\'e compl\`ete. \\
+\hline
+Multi-agents & Architecture centralis\'ee (Supervisor) & Communication via \path{SharedState} & \'Evite les appels anarchiques entre agents. \\
+\hline
+M\'emoire / RAG & \path{SharedState}, \path{localStorage}, RAG ANSM & Contexte session, dossier patient et sources & Persistance locale rapide et r\'eponses sourc\'ees. \\
+\hline
+Outils / API & REST \path{/api/claude}, OpenFDA, Web Speech & Inf\'erence IA, dates et synth\`ese vocale & Z\'ero cl\'e expos\'ee c\^ot\'e client, gratuit\'e TTS. \\
+\hline
+S\'ecurit\'e & Proxy serveur, \path{.gitignore}, Guardrails, HITL & Protection des cl\'es et s\'ecurit\'e patient & Emp\^eche les fuites et valide les alertes SOS. \\
+\hline
+D\'eploiement & Vite dev/build + Edge Function pr\^ete & Ex\'ecution locale rapide et portage cloud & Simplicit\'e de d\'emonstration et reproductibilit\'e. \\
+\hline
+\end{tabularx}
+\renewcommand{\arraystretch}{1.0}
+\end{table}
+
+% =========================================================================
+% CHAPITRE 7
+% =========================================================================
+\chapter{Impl\'ementation et r\'ealisation technique}
+
+\section{Environnement de d\'eveloppement}
+Le projet est d\'evelopp\'e sous Windows avec \textbf{Node.js}, \textbf{React 19}, \textbf{TypeScript 6}, \textbf{Vite 8} et \textbf{Tailwind CSS 4}. Le code principal r\'eside dans le r\'epertoire \texttt{demo-agent-sante/}.
+
+\section{Modules et interfaces r\'ealis\'es}
+\begin{itemize}
+  \item \textbf{Dwak IA (\texttt{App.tsx}) :} barre sticky \textit{« Scanner un m\'edicament »} avec r\'einitialisation, scan multi-images, s\'election par carte m\'edicament, cartes \textit{Agent de G\'en\'eration} et \textit{Agent Vocal} d\'edi\'ees par m\'edicament, et alerte danger d\'eclenchant le panneau \textbf{SOS Urgence} (\texttt{tel:141} + contact proche).
+  \item \textbf{Ordonnance Patient (\texttt{OrdonnanceView.tsx}, \texttt{MedicationExpiryTrackerBar.tsx}) :} conservation des blocs d'extraction et de pharmacologie, remplacement du bloc 3 par le suivi temps r\'eel (chrono \texttt{HH:MM:SS}, vitesses \texttt{1x / 1h/s / 1j/s}, boutons \textit{Simuler J-1} et \textit{Simuler Fin}, fallback API) et cloche de notifications globale dans le header.
+  \item \textbf{Profil M\'edical (\texttt{App.tsx}) :} formulaire clinique compact (nom, \^age, sexe, grossesse/allaitement conditionnel, clairance/DFG r\'enal, fonction h\'epatique, traitements, allergies s\'epar\'ees, accord\'eon optionnel) avec import PDF/image multilingue (\texttt{fr/ar/en}).
+  \item \textbf{Modale Vocale (\texttt{ArabicVoiceModal.tsx}) :} capture micro \texttt{SpeechRecognition} (fallback \texttt{ar-SA}/\texttt{fr-FR}), champ texte de secours, modes \textit{Audio + Texte / Audio seul / Texte seul} et onglets \texttt{Darija | FR | EN}.
+  \item \textbf{Internationalisation globale (\texttt{LanguageContext.tsx}, \texttt{translations.ts}) :} traduction instantan\'ee de toute l'application et persistance \texttt{marocpulse\_lang}.
+\end{itemize}
+
+% =========================================================================
+% CHAPITRE 8
+% =========================================================================
+\chapter{Exp\'erimentation et \'evaluation des performances}
+
+\section{Sc\'enarios de test r\'eels ex\'ecut\'es}
+L'ensemble des fonctionnalit\'es a \'et\'e test\'e avec des cas r\'eels :
+\begin{enumerate}
+  \item \textbf{Scan de bo\^ite (Ibuprof\`ene 400\,mg Mylan Conseil) :} extraction exacte de la DCI (\textit{Ibuprof\`ene lysinate}), du dosage (\textit{400\,mg}), de la forme (\textit{Comprim\'e pellicul\'e}), d\'etection d'alerte AINS/hypertension et validation par Claude (\textit{Score : 96\%}).
+  \item \textbf{Scan d'ordonnance multi-lignes (Dr. Ahmed El Fassi, format \texttt{.webp}) :} extraction et structuration des 3 m\'edicaments prescrits (\textit{Augmentin 1g/125mg}, \textit{Doliprane 1g}, \textit{Om\'eprazole 20\,mg}) avec dur\'ees respectives (7j, 5j, 7j).
+  \item \textbf{Import de profil m\'edical (Image \& PDF Fatima-Zahra El Amrani) :} remplissage automatique des champs canoniques et des traductions \texttt{FR / AR / EN} avec bascule instantan\'ee sans r\'e-OCR.
+  \item \textbf{Simulation suivi d'ordonnance :} test des modes \textit{Simuler J-1}, \textit{Simuler Fin} et coupure API (\textit{Fallback}), avec incr\'ementation en direct du badge de notifications dans la barre sup\'erieure.
+\end{enumerate}
+
+\section{R\'esultats de qualit\'e logicielle}
+\begin{table}[H]
+\centering
+\caption{R\'esultats des v\'erifications techniques effectu\'ees apr\`es finalisation}
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+\textbf{V\'erification} & \textbf{Statut} & \textbf{D\'etails observ\'es} \\
+\midrule
+\texttt{npx tsc --noEmit} & R\'eussi (0 erreur) & Typage TypeScript strict valid\'e sur tous les agents et composants. \\
+\texttt{npm run lint} & R\'eussi (0 erreur, 0 warning) & Respect complet des r\`egles ESLint et React Hooks. \\
+\texttt{npm run build} & R\'eussi (1.42\,s) & Bundle de production g\'en\'er\'e sans erreur (\texttt{dist/}). \\
+Scan cl\'es API & 0 fuite d\'etect\'ee & Aucune cl\'e \texttt{sk-ant-} dans \texttt{src/}, \texttt{dist/} ou \texttt{.gitignore}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Illustrations de l'application en fonctionnement}
+Les figures suivantes pr\'esentent les captures r\'eelles de la plateforme \textbf{MarocPulse Sant\'e} ex\'ecut\'ee en local et illustrent le comportement concret de chaque module.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{fig_1.png}
+\caption{Accueil Sant\'e : tableau de bord principal, navigation et \'etat des 7 agents}
+\end{figure}
+\noindent La Figure 8.1 montre l'interface d'accueil unifi\'ee : l'utilisateur acc\`ede directement aux trois piliers (\textbf{Profil M\'edical}, \textbf{Dwak IA}, \textbf{Ordonnance du Patient}), au s\'electeur de langue global \texttt{FR / AR / EN}, \`a la cloche de notifications, ainsi qu'aux boutons flottants \textbf{CHAT IA}, \textbf{AUDIO} et \textbf{SOS}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{fig_2.png}
+\caption{Profil M\'edical : remplissage automatique par IA et champs cliniques avanc\'es}
+\end{figure}
+\noindent La Figure 8.2 illustre le dossier m\'edical compl\'et\'e automatiquement par Claude (\textit{Fatima-Zahra El Amrani}, 56 ans, sexe f\'eminin), avec l'affichage conditionnel du crit\`ere de s\'ecurit\'e \textit{Grossesse ou allaitement}, le s\'electeur de fonction r\'enale (DFG estim\'e) et la mention de confidentialit\'e locale.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{fig_3.png}
+\caption{Ordonnance Patient : chargement et orchestration en direct du pipeline Vision/OCR}
+\end{figure}
+\noindent La Figure 8.3 montre l'import d'une photo d'ordonnance r\'eelle et le lancement imm\'ediat de la cha\^ine multi-agents (\textit{Vision OCR $\rightarrow$ Identification $\rightarrow$ RAG $\rightarrow$ Pharmacologie}) avec suivi dans le journal d'audit.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{fig_4.png}
+\caption{Diagnostic \& Triage IA : chatbot m\'edical adaptatif en fran\c{c}ais et en Darija}
+\end{figure}
+\noindent La Figure 8.4 met en \'evidence l'adaptation linguistique dynamique du chat m\'edical : apr\`es une salutation en fran\c{c}ais, le patient exprime un sympt\^ome en arabe/Darija et l'agent r\'epond imm\'ediatement en Darija marocaine avec des questions de triage cibl\'ees.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{fig_5.png}
+\caption{Assistant Vocal M\'edical (\texttt{AUDIO}) : transcription, mode Audio+Texte et script multilingue}
+\end{figure}
+\noindent La Figure 8.5 pr\'esente la modale vocale interactive : apr\`es capture de la parole, l'assistant r\'epond de mani\`ere personnalis\'ee en exploitant le dossier m\'edical actif (\textit{Fatima-Zahra}) et propose les onglets synchronis\'es \texttt{Darija | FR | EN} avec les contr\^oles \textit{R\'e\'ecouter} et \textit{Stop}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{fig_6.png}
+\caption{Dwak IA : bandeau sticky de scan et verdict de validation clinique par Claude}
+\end{figure}
+\noindent La Figure 8.6 montre la tra\c{c}abilit\'e dans \textbf{Dwak IA} : le bandeau \textit{Scanner un m\'edicament} reste accessible en haut, tandis que \texttt{ValidationAgent} (Claude) confirme la coh\'erence de l'association \textit{Augmentin + Doliprane + Om\'eprazole} avec un score OCR de \texttt{0.95}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{fig_7.png}
+\caption{Dwak IA : explication en Darija, bouton vocal et alerte danger majeure avec SOS}
+\end{figure}
+\noindent Enfin, la Figure 8.7 illustre le garde-fou pharmacologique en action : l'\textit{Agent de G\'en\'eration} explique la posologie d'\textit{Augmentin} en Darija avec lecture vocale d\'edi\'ee, tandis que l'\textit{Agent Pharmacologique} d\'eclenche une \textbf{Alerte Danger [Majeure]} (allergie d\'eclar\'ee aux p\'enicillines) et demande au patient s'il a d\'ej\`a pris le m\'edicament afin d'activer le protocole \textbf{SOS}.
+
+% =========================================================================
+% CHAPITRE 9
+% =========================================================================
+\chapter{Discussion et limites}
+
+\section{Difficult\'es rencontr\'ees et solutions apport\'ees}
+\begin{itemize}
+  \item \textbf{Indisponibilit\'e de la passerelle Coarena (\texttt{HTTP 503}) :} r\'esolue par la migration compl\`ete vers \texttt{claude-sonnet-4-6} via le proxy serveur \texttt{/api/claude}.
+  \item \textbf{Incompatibilit\'e de \texttt{mimeType} sur les images PNG/WebP :} provoquait des erreurs \texttt{400} et un repli par d\'efaut ; corrig\'ee par la d\'etection automatique du \texttt{mimeType} dans la Data URL.
+  \item \textbf{Reconnaissance vocale \texttt{ar-MA} sur certains navigateurs :} contourn\'ee par un fallback automatique vers \texttt{ar-SA} puis \texttt{fr-FR}, accompagn\'e d'un champ de saisie texte de secours.
+\end{itemize}
+
+\section{Limites techniques et s\'ecurit\'e (Prototype vs Production)}
+Dans ce prototype, les donn\'ees patient sont stock\'ees dans \texttt{localStorage} et le proxy s'appuie sur le serveur de d\'eveloppement Vite. Pour une mise en production hospitali\`ere conforme au \textbf{RGPD} et \`a la \textbf{Loi marocaine 09-08}, il faudra ajouter : une authentification forte (RBAC), un stockage chiffr\'e c\^ot\'e serveur (ex. PostgreSQL/Supabase) et l'h\'ebergement du proxy via une Edge Function s\'ecuris\'ee.
+
+% =========================================================================
+% CHAPITRE 10
+% =========================================================================
+\chapter{Conclusion et perspectives}
+
+\section{Bilan du travail}
+Le projet \textbf{MarocPulse Sant\'e} d\'emontre comment une architecture multi-agents bien orchestr\'ee permet de r\'epondre \`a un besoin m\'edical r\'eel : comprendre ses m\'edicaments, v\'erifier les interactions avec son dossier clinique, suivre ses ordonnances dans le temps et b\'en\'eficier d'une assistance vocale en Darija, fran\c{c}ais ou anglais. Toutes les briques pr\'evues ont \'et\'e impl\'ement\'ees, test\'ees sur des cas r\'eels et valid\'ees sans erreur de compilation ni de linting.
+
+\section{Perspectives d'\'evolution}
+\begin{itemize}
+  \item Connexion \`a une base de donn\'ees cloud chiffr\'ee et authentifi\'ee (Supabase) pour le suivi multi-appareils.
+  \item Int\'egration d'un r\'ef\'erentiel pharmaceutique marocain complet (AMM Maroc / CNOPS) dans \texttt{RagAgent}.
+  \item Enrichissement de l'observabilit\'e avec export PDF du rapport d'audit pharmacologique destin\'e au m\'edecin traitant.
+\end{itemize}
+
+% =========================================================================
+% BIBLIOGRAPHIE ET ANNEXES
+% =========================================================================
+\begin{thebibliography}{9}
+\addcontentsline{toc}{chapter}{Bibliographie et annexes}
+
+\bibitem{anthropic}
+Anthropic, \textit{Claude Models \& Vision / PDF Document API Documentation}, 2026. \url{https://docs.anthropic.com}
+
+\bibitem{ansm}
+ANSM (Agence Nationale de S\'ecurit\'e du M\'edicament et des Produits de Sant\'e), \textit{Base de donn\'ees publique des m\'edicaments}, 2026.
+
+\bibitem{openfda}
+U.S. Food and Drug Administration, \textit{OpenFDA Drug Labeling API}, \url{https://open.fda.gov/apis/drug/label/}.
+
+\bibitem{react}
+Meta Open Source, \textit{React 19 \& TypeScript Documentation}, \url{https://react.dev}.
+
+\bibitem{webspeech}
+W3C / MDN Web Docs, \textit{Web Speech API (SpeechRecognition \& SpeechSynthesis)}, \url{https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API}.
+
+\bibitem{loi0908}
+Royaume du Maroc, \textit{Loi n\textdegree{} 09-08 relative \`a la protection des personnes physiques \`a l'\'egard du traitement des donn\'ees \`a caract\`ere personnel}, CNDP.
+
+\end{thebibliography}
+
+\appendix
+\chapter*{Annexe A : Structure des principaux fichiers du d\'ep\^ot}
+\addcontentsline{toc}{chapter}{Annexe A : Structure des principaux fichiers du d\'ep\^ot}
+\begin{itemize}
+  \item \path{demo-agent-sante/vite.config.ts} : Configuration Vite et proxy s\'ecuris\'e \texttt{/api/claude}.
+  \item \path{demo-agent-sante/src/agents/0_Orchestrator/HealthOrchestrator.ts} : Orchestrateur central et \texttt{SharedState}.
+  \item \path{demo-agent-sante/src/agents/1_VisionOcrAgent/VisionOcrAgent.ts} : Extraction OCR/Vision multi-images.
+  \item \path{demo-agent-sante/src/agents/2_IdentificationAgent/IdentificationAgent.ts} : Normalisation DCI et ordonnances.
+  \item \path{demo-agent-sante/src/agents/3_RagAgent/RagAgent.ts} \& \path{demo-agent-sante/src/agents/4_PharmacologyAgent/PharmacologyAgent.ts} : RAG et pharmacovigilance.
+  \item \path{demo-agent-sante/src/agents/5_ValidationAgent/ValidationAgent.ts} : Garde-fou anti-hallucination via Claude.
+  \item \path{demo-agent-sante/src/agents/6_GenerationAgent/GenerationAgent.ts} \& \path{demo-agent-sante/src/agents/7_VoiceAgent/VoiceAgent.ts} : G\'en\'eration multilingue et synth\`ese vocale.
+  \item \path{demo-agent-sante/src/components/MedicationExpiryTrackerBar.tsx} : Chrono temps r\'eel et simulation J-1/Fin.
+  \item \path{demo-agent-sante/src/components/ArabicVoiceModal.tsx} : Modale vocale interactive (\texttt{AUDIO}).
+  \item \path{demo-agent-sante/src/i18n/LanguageContext.tsx} \& \path{demo-agent-sante/src/i18n/translations.ts} : Internationalisation globale \texttt{FR / AR / EN}.
+\end{itemize}
+
+\end{document}
