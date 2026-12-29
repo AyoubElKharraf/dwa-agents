@@ -193,21 +193,49 @@ export class PharmacologyAgent {
       }
     }
 
-    // 3. Vérification de doublon moléculaire (Paracétamol)
-    const paracetamolCount = medications.filter((m) => {
+    // 3. Vérification de doublon moléculaire (Paracétamol & AINS) avec l'historique patient
+    const newHasParacetamol = medications.some((m) => {
+      const t = normalizeToken(`${m.commercialName} ${m.dci}`);
+      return t.includes("paracetamol") || t.includes("doliprane") || t.includes("dafalgan");
+    });
+    const newParacetamolCount = medications.filter((m) => {
       const t = normalizeToken(`${m.commercialName} ${m.dci}`);
       return t.includes("paracetamol") || t.includes("doliprane") || t.includes("dafalgan");
     }).length;
-    if (paracetamolCount > 1) {
+    const existingHasParacetamol = currentTreatments.some(
+      (t) => t.includes("paracetamol") || t.includes("doliprane") || t.includes("dafalgan")
+    );
+
+    if (newParacetamolCount > 1 || (newHasParacetamol && existingHasParacetamol)) {
       alerts.push({
         id: `alert-${Date.now()}-dup-paracetamol`,
         substance1: "Paracétamol (Doublon)",
         severity: "Modérée",
-        riskDescription:
-          "Plusieurs spécialités contenant du paracétamol ont été détectées sur l'ordonnance. Risque de surdosage hépatique (> 4g/24h).",
+        riskDescription: existingHasParacetamol
+          ? "Vous prenez déjà du paracétamol dans votre traitement enregistré (Ordonnance / Dwak IA). Ce nouvel ajout crée un risque de surdosage hépatique (> 4g/24h)."
+          : "Plusieurs spécialités contenant du paracétamol ont été détectées. Risque de surdosage hépatique (> 4g/24h).",
         clinicalRecommendation:
-          "Vérifiez auprès de votre pharmacien afin de ne pas cumuler les doses de paracétamol.",
+          "Vérifiez auprès de votre médecin ou pharmacien afin de ne pas cumuler les doses de paracétamol.",
         sourceCitation: "ANSM - Bon usage du Paracétamol",
+      });
+    }
+
+    const nsaidKeywords = ["ibuprofene", "advil", "nurofen", "naproxene", "diclofenac", "ketoprofene", "voltarène", "voltarene"];
+    const newHasNsaid = medications.some((m) => {
+      const t = normalizeToken(`${m.commercialName} ${m.dci}`);
+      return nsaidKeywords.some((kw) => t.includes(kw));
+    });
+    const existingHasNsaid = currentTreatments.some((t) => nsaidKeywords.some((kw) => t.includes(kw)));
+    if (newHasNsaid && existingHasNsaid) {
+      alerts.push({
+        id: `alert-${Date.now()}-dup-nsaid`,
+        substance1: "AINS (Association / Doublon)",
+        severity: "Majeure",
+        riskDescription:
+          "Un anti-inflammatoire non stéroïdien (AINS) existe déjà dans votre dossier actif. L'association de deux AINS augmente fortement le risque d'ulcère digestif et d'atteinte rénale.",
+        clinicalRecommendation:
+          "Ne pas cumuler deux AINS. Consultez immédiatement votre médecin ou pharmacien.",
+        sourceCitation: "ANSM - Contre-indication d'association entre AINS",
       });
     }
 

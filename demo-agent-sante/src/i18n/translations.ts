@@ -231,6 +231,34 @@ export const translations: Record<string, { fr: string; ar: string; en: string }
   "Texte seul": { fr: "Texte seul", ar: "نص فقط", en: "Text only" },
   "Réécouter": { fr: "Réécouter", ar: "إعادة الاستماع", en: "Replay" },
   "Stop": { fr: "Stop", ar: "إيقاف", en: "Stop" },
+
+  // Authentification & Isolation Patient
+  "Espace Patient Personnel & Isolé": {
+    fr: "Espace Patient Personnel & Isolé",
+    ar: "فضاء المريض الشخصي والمعزول",
+    en: "Personal & Isolated Patient Space",
+  },
+  "Connexion": { fr: "Connexion", ar: "تسجيل الدخول", en: "Sign In" },
+  "Créer un compte": { fr: "Créer un compte", ar: "إنشاء حساب", en: "Create Account" },
+  "Nom du patient": { fr: "Nom du patient", ar: "اسم المريض", en: "Patient Name" },
+  "Mot de passe": { fr: "Mot de passe", ar: "كلمة المرور", en: "Password" },
+  "Chargement...": { fr: "Chargement...", ar: "جارٍ التحميل...", en: "Loading..." },
+  "Se connecter à mon espace": {
+    fr: "Se connecter à mon espace",
+    ar: "الدخول إلى فضائي الطبي",
+    en: "Sign in to my space",
+  },
+  "Créer mon espace patient": {
+    fr: "Créer mon espace patient",
+    ar: "إنشاء فضائي الطبي",
+    en: "Create my patient space",
+  },
+  "Déconnexion": { fr: "Déconnexion", ar: "تسجيل الخروج", en: "Sign Out" },
+  "Vos ordonnances, médicaments scannés (Dwak IA) et profil médical sont isolés dans votre base IndexedDB locale et vérifiés automatiquement lors de chaque nouvel ajout.": {
+    fr: "Vos ordonnances, médicaments scannés (Dwak IA) et profil médical sont isolés dans votre base IndexedDB locale et vérifiés automatiquement lors de chaque nouvel ajout.",
+    ar: "تُحفظ وصفاتك الطبية والأدوية الممسوحة (دواء الذكي) وملفك الطبي بشكل معزول في قاعدة البيانات المحلية وتُفحص تلقائياً عند كل إضافة جديدة.",
+    en: "Your prescriptions, scanned medications (Dwak AI), and medical profile are isolated in your local IndexedDB and automatically checked on every new addition.",
+  },
 };
 
 export function translateKey(

@@ -20,17 +20,38 @@ import {
   Bell,
   CheckCheck,
   Trash2,
+  LogOut,
+  AlertTriangle,
+  History,
 } from "lucide-react";
 import { ScanModal } from "./components/ScanModal";
 import { ArabicVoiceModal } from "./components/ArabicVoiceModal";
 import { ExecutionTracePanel } from "./components/ExecutionTracePanel";
 import { OrdonnanceView } from "./components/OrdonnanceView";
+import { LoginScreen } from "./components/LoginScreen";
 import { runMedicalChat } from "./services/agentService";
 import { callClaude } from "./services/claudeService";
 import type { MedicationNotification } from "./services/medicationTrackerService";
+import {
+  createDefaultProfile,
+  logoutPatient,
+  restoreActiveSession,
+  savePatientRecord,
+  type PatientDbProfile,
+  type PatientRecord,
+  type PatientUser,
+  type SavedDwakEntry,
+  type SavedOrdonnanceEntry,
+} from "./services/patientDbService";
 import { HealthOrchestrator } from "./agents/0_Orchestrator/HealthOrchestrator";
 import { VoiceAgent } from "./agents/7_VoiceAgent/VoiceAgent";
-import type { SharedState, AgentTraceStep, MedicationItem, OrdonnanceData } from "./types/agentTypes";
+import type {
+  SharedState,
+  AgentTraceStep,
+  MedicationItem,
+  OrdonnanceData,
+  PharmacologyAlert,
+} from "./types/agentTypes";
 import { translateUi, type UiLanguage } from "./uiTranslations";
 import { useLanguage } from "./i18n/LanguageContext";
 import type { AppLang } from "./i18n/translations";
@@ -101,26 +122,19 @@ export function App() {
   const [voiceMessage, setVoiceMessage] = useState("");
   const [selectedFileCount, setSelectedFileCount] = useState(0);
 
+  // Auth & Isolation par Patient (IndexedDB)
+  const [currentUser, setCurrentUser] = useState<PatientUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [dwakState, setDwakState] = useState<SharedState | null>(null);
+  const [dwakHistory, setDwakHistory] = useState<SavedDwakEntry[]>([]);
+  const [ordonnanceState, setOrdonnanceState] = useState<SharedState | null>(null);
+  const [ordonnanceHistory, setOrdonnanceHistory] = useState<SavedOrdonnanceEntry[]>([]);
+  const [immediateConflictAlerts, setImmediateConflictAlerts] = useState<PharmacologyAlert[]>([]);
+
   // Notifications temps réel (Suivi de traitement & Expiration)
-  const [notifications, setNotifications] = useState<MedicationNotification[]>(() => {
-    try {
-      const saved = localStorage.getItem("marocpulse_notifications");
-      return saved ? (JSON.parse(saved) as MedicationNotification[]) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [notifications, setNotifications] = useState<MedicationNotification[]>([]);
   const [notifOpen, setNotifOpen] = useState(false);
   const [browserNotifEnabled, setBrowserNotifEnabled] = useState(false);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("marocpulse_notifications", JSON.stringify(notifications));
-    } catch {
-      // ignore
-    }
-  }, [notifications]);
-
 
   const handleEmitNotification = (notif: MedicationNotification) => {
     setNotifications((prev) => [notif, ...prev].slice(0, 50));
@@ -136,88 +150,10 @@ export function App() {
 
   const unreadNotifCount = notifications.filter((n) => !n.read).length;
 
-  // Reminders config
-
-  // Patient Profile state (persisted in localStorage as shared patient database)
-  type PatientDbProfile = {
-    fullName: string;
-    age: string;
-    sex: "M" | "F";
-    bloodType: string;
-    emergencyContact: string;
-    weight: string;
-    height: string;
-    renalFunction: string;
-    hepaticFunction: string;
-    pregnancyStatus: boolean;
-    doctorNotes: string;
-    conditions: string[];
-    allergies: string[];
-    currentMeds: string[];
-    birthDate?: string;
-    city?: string;
-    insurance?: string;
-    treatingDoctor?: string;
-    bloodPressure?: string;
-    hba1c?: string;
-    updatedAt?: string;
-    dataSource?: "Déclaré par patient" | "Importé depuis document";
-    localized?: Partial<
-      Record<
-        AppLang,
-        {
-          fullName?: string;
-          emergencyContact?: string;
-          doctorNotes?: string;
-          conditions?: string[];
-          allergies?: string[];
-          currentMeds?: string[];
-        }
-      >
-    >;
-  };
+  // Patient Profile state (isolated per user in IndexedDB)
   const [newMedInput, setNewMedInput] = useState("");
   const [newAllergyInput, setNewAllergyInput] = useState("");
-  const [profile, setProfile] = useState<PatientDbProfile>(() => {
-    const defaultProfile: PatientDbProfile = {
-      fullName: "Karim Benali",
-      age: "42",
-      sex: "M",
-      bloodType: "O+",
-      emergencyContact: "Yasmine Benali • +212 661 553 901",
-      weight: "72",
-      height: "178",
-      renalFunction: "Normale (DFG ≥ 90 ml/min)",
-      hepaticFunction: "Normale",
-      pregnancyStatus: false,
-      doctorNotes: "Suivi tensionnel recommandé. Éviter les AINS sans avis médical.",
-      conditions: ["Hypertension artérielle légère"],
-      allergies: ["Allergie aux sulfamides"],
-      currentMeds: ["Augmentin 1g (matin/soir)", "Doliprane 1000mg (si besoin)"],
-      birthDate: "",
-      city: "Casablanca",
-      insurance: "CNSS / AMO",
-      treatingDoctor: "",
-      bloodPressure: "",
-      hba1c: "",
-      updatedAt: new Date().toLocaleDateString("fr-FR"),
-      dataSource: "Déclaré par patient",
-    };
-    try {
-      const saved = localStorage.getItem("marocpulse_patient_profile");
-      return saved ? { ...defaultProfile, ...JSON.parse(saved) } : defaultProfile;
-    } catch {
-      return defaultProfile;
-    }
-  });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("marocpulse_patient_profile", JSON.stringify(profile));
-    } catch {
-      // ignore storage quota errors
-    }
-  }, [profile]);
+  const [profile, setProfile] = useState<PatientDbProfile>(() => createDefaultProfile("Patient"));
 
   const [isExtractingProfile, setIsExtractingProfile] = useState(false);
   const [profileExtractStatus, setProfileExtractStatus] = useState<{
@@ -448,6 +384,13 @@ export function App() {
     const derivedAllergies = profile.conditions.filter((c) =>
       /allergi|pénicilline|penicilline|sulfamide/i.test(c)
     );
+    const allAllergies = Array.from(new Set([...(profile.allergies || []), ...derivedAllergies]));
+    const historyMeds = [
+      ...dwakHistory.flatMap((h) => h.medications.map((m) => `${m.commercialName} ${m.dosage} (${m.dci})`)),
+      ...ordonnanceHistory.flatMap((h) => h.medications.map((m) => `${m.commercialName} ${m.dosage} (${m.dci})`)),
+    ];
+    const allCurrentTreatments = Array.from(new Set([...profile.currentMeds, ...historyMeds]));
+
     return {
       // eslint-disable-next-line react-hooks/purity
       requestId: `req-${Date.now()}`,
@@ -459,9 +402,9 @@ export function App() {
         emergencyContact: profile.emergencyContact,
         weight: profile.weight,
         height: profile.height,
-        allergies: derivedAllergies,
+        allergies: allAllergies,
         chronicConditions: profile.conditions,
-        currentTreatments: profile.currentMeds,
+        currentTreatments: allCurrentTreatments,
       },
       rawImages: [],
       identifiedMedications: [],
@@ -548,11 +491,44 @@ export function App() {
 
     const finalState = await orchestrator.executePipeline(dataUrls);
     setSharedState(finalState);
+    setDwakState(finalState);
     setTraces([...finalState.executionTrace]);
     setIsAnalyzingImage(false);
 
-    // Si médicament identifié, l'ajouter à la liste de suivi
+    // Vérifier immédiatement tout conflit avec les médicaments déjà enregistrés du patient
+    const severeConflicts = finalState.pharmacologyAlerts.filter(
+      (a) => a.severity === "Majeure" || a.severity === "Modérée"
+    );
+    if (severeConflicts.length > 0) {
+      setImmediateConflictAlerts(severeConflicts);
+      severeConflicts.forEach((alert, idx) => {
+        handleEmitNotification({
+          id: `notif-conflict-${Date.now()}-${idx}`,
+          sessionId: finalState.requestId,
+          medName: alert.substance1,
+          type: "EXPIRATION",
+          message: `⚠️ Alerte [${alert.severity}] : ${alert.substance1}${alert.substance2 ? ` + ${alert.substance2}` : ""} — ${alert.riskDescription}`,
+          createdAt: new Date().toLocaleTimeString("fr-FR"),
+          read: false,
+        });
+      });
+    } else {
+      setImmediateConflictAlerts([]);
+    }
+
+    // Sauvegarder dans l'historique Dwak IA du patient + liste des traitements en cours
     if (finalState.identifiedMedications.length > 0) {
+      setDwakHistory((prev) =>
+        [
+          {
+            sessionId: finalState.requestId,
+            scannedAt: new Date().toLocaleString("fr-FR"),
+            medications: finalState.identifiedMedications,
+            state: finalState,
+          },
+          ...prev,
+        ].slice(0, 20)
+      );
       const added = finalState.identifiedMedications.map(
         (m) => `${m.commercialName} ${m.dosage} (${m.dci})`
       );
@@ -588,8 +564,53 @@ export function App() {
         file.type || "image/jpeg"
       );
       setSharedState(finalState);
+      setOrdonnanceState(finalState);
       setTraces([...finalState.executionTrace]);
       setIsAnalyzingOrdonnance(false);
+
+      const severeConflicts = finalState.pharmacologyAlerts.filter(
+        (a) => a.severity === "Majeure" || a.severity === "Modérée"
+      );
+      if (severeConflicts.length > 0) {
+        setImmediateConflictAlerts(severeConflicts);
+        severeConflicts.forEach((alert, idx) => {
+          handleEmitNotification({
+            id: `notif-ord-conflict-${Date.now()}-${idx}`,
+            sessionId: finalState.requestId,
+            medName: alert.substance1,
+            type: "EXPIRATION",
+            message: `⚠️ Alerte Ordonnance [${alert.severity}] : ${alert.substance1}${alert.substance2 ? ` + ${alert.substance2}` : ""} — ${alert.riskDescription}`,
+            createdAt: new Date().toLocaleTimeString("fr-FR"),
+            read: false,
+          });
+        });
+      } else {
+        setImmediateConflictAlerts([]);
+      }
+
+      if (finalState.ordonnanceData) {
+        setOrdonnanceHistory((prev) =>
+          [
+            {
+              sessionId: finalState.requestId,
+              importedAt: new Date().toLocaleString("fr-FR"),
+              ordonnance: finalState.ordonnanceData!,
+              medications: finalState.identifiedMedications,
+              state: finalState,
+            },
+            ...prev,
+          ].slice(0, 20)
+        );
+        const added = finalState.identifiedMedications.map(
+          (m) => `${m.commercialName} ${m.dosage} (${m.dci})`
+        );
+        if (added.length > 0) {
+          setProfile((prev) => ({
+            ...prev,
+            currentMeds: Array.from(new Set([...prev.currentMeds, ...added])),
+          }));
+        }
+      }
     };
 
     reader.readAsDataURL(file);
@@ -610,8 +631,96 @@ export function App() {
 
     const finalState = await orchestrator.executeOrdonnanceFromText(samplePrescriptionText);
     setSharedState(finalState);
+    setOrdonnanceState(finalState);
     setTraces([...finalState.executionTrace]);
     setIsAnalyzingOrdonnance(false);
+
+    const severeConflicts = finalState.pharmacologyAlerts.filter(
+      (a) => a.severity === "Majeure" || a.severity === "Modérée"
+    );
+    if (severeConflicts.length > 0) {
+      setImmediateConflictAlerts(severeConflicts);
+    } else {
+      setImmediateConflictAlerts([]);
+    }
+    if (finalState.ordonnanceData) {
+      setOrdonnanceHistory((prev) =>
+        [
+          {
+            sessionId: finalState.requestId,
+            importedAt: new Date().toLocaleString("fr-FR"),
+            ordonnance: finalState.ordonnanceData!,
+            medications: finalState.identifiedMedications,
+            state: finalState,
+          },
+          ...prev,
+        ].slice(0, 20)
+      );
+    }
+  };
+
+  const applyPatientRecord = (user: PatientUser, record: PatientRecord) => {
+    setCurrentUser(user);
+    setProfile(record.profile);
+    setDwakState(record.dwakState);
+    setDwakHistory(record.dwakHistory || []);
+    setOrdonnanceState(record.ordonnanceState);
+    setOrdonnanceHistory(record.ordonnanceHistory || []);
+    setNotifications(record.notifications || []);
+    const restored = record.dwakState || record.ordonnanceState;
+    setSharedState(restored);
+    setTraces(restored?.executionTrace || []);
+    setImmediateConflictAlerts([]);
+    setCurrentTab("accueil");
+  };
+
+  useEffect(() => {
+    let active = true;
+    restoreActiveSession().then((res) => {
+      if (!active) return;
+      if (res) {
+        applyPatientRecord(res.user, res.record);
+      }
+      setAuthReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    void savePatientRecord({
+      usernameKey: currentUser.usernameKey,
+      profile,
+      dwakState,
+      dwakHistory,
+      ordonnanceState,
+      ordonnanceHistory,
+      notifications,
+      updatedAt: new Date().toISOString(),
+    });
+  }, [currentUser, profile, dwakState, dwakHistory, ordonnanceState, ordonnanceHistory, notifications]);
+
+  const handleAuthenticated = (user: PatientUser, record: PatientRecord) => {
+    applyPatientRecord(user, record);
+    setAuthReady(true);
+  };
+
+  const handleLogout = () => {
+    VoiceAgent.stop();
+    logoutPatient();
+    setCurrentUser(null);
+    setProfile(createDefaultProfile("Patient"));
+    setDwakState(null);
+    setDwakHistory([]);
+    setOrdonnanceState(null);
+    setOrdonnanceHistory([]);
+    setNotifications([]);
+    setSharedState(null);
+    setTraces([]);
+    setImmediateConflictAlerts([]);
+    setOrdonnancePreviewUrl(null);
   };
 
   const handleAskChatAboutOrdonnance = (ordonnance: OrdonnanceData) => {
@@ -624,8 +733,28 @@ export function App() {
     setIsChatOpen(true);
   };
 
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[#060c18] text-slate-200 flex items-center justify-center">
+        <Loader2 className="animate-spin text-emerald-400" size={28} />
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return <LoginScreen onAuthenticated={handleAuthenticated} />;
+  }
+
   return (
-    <div lang={lang === "AR" ? "ar" : lang.toLowerCase()} dir={lang === "AR" ? "rtl" : "ltr"} className="min-h-screen bg-[#060c18] text-slate-100 flex flex-col font-sans selection:bg-emerald-500 selection:text-slate-900 relative">
+    <div
+      lang={lang === "AR" ? "ar" : lang.toLowerCase()}
+      dir={lang === "AR" ? "rtl" : "ltr"}
+      className={`min-h-screen bg-[#060c18] text-slate-100 flex flex-col font-sans selection:bg-emerald-500 selection:text-slate-900 relative transition-all ${
+        immediateConflictAlerts.length > 0
+          ? "ring-8 ring-inset ring-red-600 shadow-[inset_0_0_60px_rgba(220,38,38,0.45)]"
+          : ""
+      }`}
+    >
       {/* Background Glows & Ambient Glassmorphism */}
       <div className="absolute top-0 left-1/4 w-96 h-96 bg-emerald-500/10 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute top-1/3 right-10 w-[30rem] h-[30rem] bg-indigo-600/10 rounded-full blur-[140px] pointer-events-none" />
@@ -824,6 +953,22 @@ export function App() {
               ))}
             </div>
 
+            {/* Patient connecté + Déconnexion */}
+            <div className="flex items-center gap-2 rounded-xl bg-slate-900 border border-slate-800 px-2.5 py-1 text-xs">
+              <span className="hidden sm:inline font-semibold text-emerald-300 max-w-32 truncate">
+                {currentUser.displayName}
+              </span>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 px-2 py-1 text-[11px] font-bold text-rose-300 transition"
+                title={t("Déconnexion")}
+              >
+                <LogOut size={12} />
+                <span className="hidden md:inline">{t("Déconnexion")}</span>
+              </button>
+            </div>
+
           </div>
         </div>
       </header>
@@ -949,7 +1094,84 @@ export function App() {
         </aside>
 
         {/* Center Content Workspace */}
-        <main className="flex-1 min-w-0 w-full">
+        <main className="flex-1 min-w-0 w-full space-y-6">
+          {/* Alerte Pharmacologique Immédiate (périmètre rouge + texte blanc + question + SOS) */}
+          {immediateConflictAlerts.length > 0 && (
+            <div
+              role="alert"
+              className="rounded-2xl border-2 border-red-500 bg-red-950/90 p-5 shadow-2xl shadow-red-950/60 space-y-4 text-white"
+            >
+              <div className="flex items-start gap-3">
+                <AlertTriangle size={24} className="text-white shrink-0 mt-0.5 animate-pulse" />
+                <div className="space-y-1.5 flex-1">
+                  <p className="text-base font-extrabold text-white">
+                    🚨 ALERTE DANGER : Conflit détecté avec un médicament déjà présent dans votre espace !
+                  </p>
+                  <ul className="space-y-1 text-xs text-white/95">
+                    {immediateConflictAlerts.map((alert) => (
+                      <li key={alert.id}>
+                        <span className="font-bold">[{alert.severity}] {alert.substance1}{alert.substance2 ? ` + ${alert.substance2}` : ""} :</span>{" "}
+                        {alert.riskDescription} — <span className="underline">{alert.clinicalRecommendation}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-white/20 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm font-bold text-white">
+                  Avez-vous déjà pris ce médicament avec votre traitement existant ?
+                </p>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAlreadyTakenDanger(true);
+                      setSosTriggered(true);
+                    }}
+                    className="rounded-xl bg-red-600 hover:bg-red-500 border border-white/40 px-4 py-2 text-xs font-extrabold text-white shadow-lg transition"
+                  >
+                    Oui, je l'ai déjà pris (Déclencher SOS)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImmediateConflictAlerts([]);
+                      setAlreadyTakenDanger(false);
+                      setSosTriggered(false);
+                    }}
+                    className="rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/30 px-4 py-2 text-xs font-bold text-white transition"
+                  >
+                    Non, pas encore (Arrêter l'alerte)
+                  </button>
+                </div>
+              </div>
+
+              {alreadyTakenDanger && sosTriggered && (
+                <div className="rounded-xl border border-white/40 bg-red-900/80 p-4 space-y-2.5 text-white">
+                  <p className="text-xs font-extrabold text-white">
+                    🚨 SOS URGENCE ACTIVÉ EN PARALLÈLE — Contactez immédiatement les secours et votre proche :
+                  </p>
+                  <div className="flex flex-wrap gap-2.5">
+                    <a
+                      href="tel:141"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-white text-red-700 hover:bg-red-50 px-4 py-2 text-xs font-extrabold shadow"
+                    >
+                      🚑 Appeler Ambulance / SAMU (141)
+                    </a>
+                    {profile.emergencyContact && (
+                      <a
+                        href={`tel:${profile.emergencyContact.replace(/[^+\d]/g, "")}`}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2 text-xs font-extrabold shadow"
+                      >
+                        📞 Appeler Proche ({profile.emergencyContact})
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           {/* TAB 1: ACCUEIL SANTÉ */}
           {currentTab === "accueil" && (
             <div className="space-y-6">
@@ -1407,9 +1629,68 @@ export function App() {
             </div>
           )}
 
+          {/* Historique sauvegardé Dwak IA du patient */}
+          {currentTab === "dwak-ia" && dwakHistory.length > 0 && (
+            <section className="mt-6 rounded-3xl border border-slate-800 bg-slate-900/60 p-5 space-y-3">
+              <h3 className="flex items-center gap-2 text-sm font-bold text-cyan-300">
+                <History size={16} />
+                Médicaments déjà enregistrés dans votre espace ({dwakHistory.length})
+              </h3>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {dwakHistory.map((entry) => (
+                  <button
+                    key={entry.sessionId}
+                    type="button"
+                    onClick={() => {
+                      setSharedState(entry.state);
+                      setTraces(entry.state.executionTrace);
+                    }}
+                    className="text-left rounded-2xl border border-slate-800 bg-slate-950/70 hover:border-cyan-500/40 p-3.5 transition"
+                  >
+                    <p className="text-xs font-bold text-white">
+                      {entry.medications.map((m) => `${m.commercialName} ${m.dosage}`).join(" • ")}
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      Scanné le {entry.scannedAt}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* TAB 2B: ORDONNANCE PATIENT */}
           {currentTab === "ordonnance" && (
-            <OrdonnanceView
+            <div className="space-y-6">
+              {ordonnanceHistory.length > 0 && (
+                <section className="rounded-3xl border border-slate-800 bg-slate-900/60 p-5 space-y-3">
+                  <h3 className="flex items-center gap-2 text-sm font-bold text-sky-300">
+                    <History size={16} />
+                    Ordonnances déjà sauvegardées pour {currentUser.displayName} ({ordonnanceHistory.length})
+                  </h3>
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    {ordonnanceHistory.map((entry) => (
+                      <button
+                        key={entry.sessionId}
+                        type="button"
+                        onClick={() => {
+                          setSharedState(entry.state);
+                          setTraces(entry.state.executionTrace);
+                        }}
+                        className="text-left rounded-2xl border border-slate-800 bg-slate-950/70 hover:border-sky-500/40 p-3.5 transition"
+                      >
+                        <p className="text-xs font-bold text-white">
+                          {entry.ordonnance.doctorName} — {entry.medications.map((m) => m.commercialName).join(", ")}
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-1">
+                          Importée le {entry.importedAt}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
+              <OrdonnanceView
               onSelectOrdonnanceFiles={handleSelectOrdonnanceFiles}
               onRunSampleOrdonnance={handleRunSampleOrdonnance}
               onAskChatAboutOrdonnance={handleAskChatAboutOrdonnance}
@@ -1429,6 +1710,7 @@ export function App() {
               onEmitNotification={handleEmitNotification}
               t={t}
             />
+            </div>
           )}
 
           {/* TAB 3: PROFIL MEDICAL */}

@@ -405,7 +405,7 @@ Le mod\`ele retenu est une architecture \textbf{centralis\'ee de type Supervisor
 \section{Architecture m\'emoire et RAG}
 \begin{itemize}
   \item \textbf{M\'emoire de travail (Working Memory) :} l'objet immuable \texttt{SharedState} durant une session de scan.
-  \item \textbf{M\'emoire long terme (Long-Term Memory) :} persistance dans \texttt{localStorage} du profil m\'edical (\texttt{marocpulse\_patient\_profile}), des chronos (\texttt{marocpulse\_tracker\_*}) et des notifications (\texttt{marocpulse\_notifications}).
+  \item \textbf{M\'emoire long terme (Long-Term Memory) :} persistance isol\'ee par compte patient dans \textbf{IndexedDB} (\path{marocpulse_patient_db}) pour le profil m\'edical, l'historique des scans \textit{Dwak IA}, les ordonnances import\'ees et les notifications, compl\'et\'ee par \path{localStorage} pour la session active, la langue et les chronos.
   \item \textbf{RAG pharmacologique :} \texttt{RagAgent} ancre les mol\'ecules identifi\'ees sur des monographies officielles (ANSM/Vidal) avec citation explicite de la source.
 \end{itemize}
 
@@ -467,7 +467,8 @@ Le projet est d\'evelopp\'e sous Windows avec \textbf{Node.js}, \textbf{React 19
 
 \section{Modules et interfaces r\'ealis\'es}
 \begin{itemize}
-  \item \textbf{Dwak IA (\texttt{App.tsx}) :} barre sticky \textit{« Scanner un m\'edicament »} avec r\'einitialisation, scan multi-images, s\'election par carte m\'edicament, cartes \textit{Agent de G\'en\'eration} et \textit{Agent Vocal} d\'edi\'ees par m\'edicament, et alerte danger d\'eclenchant le panneau \textbf{SOS Urgence} (\texttt{tel:141} + contact proche).
+  \item \textbf{Authentification \& Isolation Patient (\path{LoginScreen.tsx}, \path{patientDbService.ts}) :} page de connexion et de cr\'eation de compte (Nom + mot de passe hach\'e en SHA-256) isolant int\'egralement les ordonnances, scans \textit{Dwak IA} et profils dans \textbf{IndexedDB}.
+  \item \textbf{Dwak IA (\path{App.tsx}) :} barre sticky \textit{« Scanner un m\'edicament »} avec r\'einitialisation, scan multi-images, s\'election par carte m\'edicament, cartes \textit{Agent de G\'en\'eration} et \textit{Agent Vocal} d\'edi\'ees par m\'edicament, et alerte imm\'ediate \`a \textbf{p\'erim\`etre rouge} avec message blanc et d\'eclenchement parall\`ele du panneau \textbf{SOS Urgence} (\texttt{tel:141} + contact proche).
   \item \textbf{Ordonnance Patient (\texttt{OrdonnanceView.tsx}, \texttt{MedicationExpiryTrackerBar.tsx}) :} conservation des blocs d'extraction et de pharmacologie, remplacement du bloc 3 par le suivi temps r\'eel (chrono \texttt{HH:MM:SS}, vitesses \texttt{1x / 1h/s / 1j/s}, boutons \textit{Simuler J-1} et \textit{Simuler Fin}, fallback API) et cloche de notifications globale dans le header.
   \item \textbf{Profil M\'edical (\texttt{App.tsx}) :} formulaire clinique compact (nom, \^age, sexe, grossesse/allaitement conditionnel, clairance/DFG r\'enal, fonction h\'epatique, traitements, allergies s\'epar\'ees, accord\'eon optionnel) avec import PDF/image multilingue (\texttt{fr/ar/en}).
   \item \textbf{Modale Vocale (\texttt{ArabicVoiceModal.tsx}) :} capture micro \texttt{SpeechRecognition} (fallback \texttt{ar-SA}/\texttt{fr-FR}), champ texte de secours, modes \textit{Audio + Texte / Audio seul / Texte seul} et onglets \texttt{Darija | FR | EN}.
@@ -556,6 +557,20 @@ Les figures suivantes pr\'esentent les captures r\'eelles de la plateforme \text
 \end{figure}
 \noindent Enfin, la Figure 8.7 illustre le garde-fou pharmacologique en action : l'\textit{Agent de G\'en\'eration} explique la posologie d'\textit{Augmentin} en Darija avec lecture vocale d\'edi\'ee, tandis que l'\textit{Agent Pharmacologique} d\'eclenche une \textbf{Alerte Danger [Majeure]} (allergie d\'eclar\'ee aux p\'enicillines) et demande au patient s'il a d\'ej\`a pris le m\'edicament afin d'activer le protocole \textbf{SOS}.
 
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{fig_login_1.jpg}
+\caption{\'Ecran de connexion patient (\texttt{LoginScreen}) avec isolation des donn\'ees en IndexedDB}
+\end{figure}
+\noindent La Figure 8.8 pr\'esente l'interface de connexion permettant \`a chaque patient d'acc\'eder \`a son espace personnel isol\'e (Nom + mot de passe hach\'e en SHA-256).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{fig_login_2.jpg}
+\caption{Cr\'eation d'un nouvel espace patient isol\'e dans la base locale IndexedDB}
+\end{figure}
+\noindent La Figure 8.9 montre l'onglet de cr\'eation de compte : chaque nouvel utilisateur dispose d'une base IndexedDB s\'epar\'ee o\`u ses ordonnances et m\'edicaments scann\'es sont conserv\'es et v\'erifi\'es automatiquement lors de tout ajout ult\'erieur (avec alerte imm\'ediate \`a p\'erim\`etre rouge en cas de conflit).
+
 % =========================================================================
 % CHAPITRE 9
 % =========================================================================
@@ -625,6 +640,7 @@ Royaume du Maroc, \textit{Loi n\textdegree{} 09-08 relative \`a la protection de
   \item \path{demo-agent-sante/src/agents/6_GenerationAgent/GenerationAgent.ts} \& \path{demo-agent-sante/src/agents/7_VoiceAgent/VoiceAgent.ts} : G\'en\'eration multilingue et synth\`ese vocale.
   \item \path{demo-agent-sante/src/components/MedicationExpiryTrackerBar.tsx} : Chrono temps r\'eel et simulation J-1/Fin.
   \item \path{demo-agent-sante/src/components/ArabicVoiceModal.tsx} : Modale vocale interactive (\texttt{AUDIO}).
+  \item \path{demo-agent-sante/src/services/patientDbService.ts} \& \path{src/components/LoginScreen.tsx} : Authentification patient (SHA-256) et persistance isol\'ee dans IndexedDB.
   \item \path{demo-agent-sante/src/i18n/LanguageContext.tsx} \& \path{demo-agent-sante/src/i18n/translations.ts} : Internationalisation globale \texttt{FR / AR / EN}.
 \end{itemize}
 
