@@ -572,7 +572,7 @@ Les figures suivantes pr\'esentent les captures r\'eelles de la plateforme \text
 \noindent La Figure 8.9 montre l'onglet de cr\'eation de compte : chaque nouvel utilisateur dispose d'une base IndexedDB s\'epar\'ee o\`u ses ordonnances et m\'edicaments scann\'es sont conserv\'es et v\'erifi\'es automatiquement lors de tout ajout ult\'erieur (avec alerte imm\'ediate \`a p\'erim\`etre rouge en cas de conflit).
 
 \section{\'Etude de cas r\'eel de bout en bout (Patiente Fatima-Zahra El Amrani)}
-Afin de valider la cha\^ine compl\`ete de bout en bout sur un sc\'enario clinique r\'ealiste, un cas complet a \'et\'e ex\'ecut\'e sur l'espace isol\'e de la patiente \textit{Fatima-Zahra El Amrani}, depuis l'import de son rapport m\'edical PDF jusqu'au scan d'une bo\^ite de m\'edicament dans l'interface finale \`a th\`eme clair.
+Afin de valider la cha\^ine compl\`ete de bout en bout sur un sc\'enario clinique r\'ealiste, un cas complet a \'et\'e ex\'ecut\'e sur l'espace isol\'e de la patiente \textit{Fatima-Zahra El Amrani}, depuis l'import de son rapport m\'edical PDF jusqu'au scan d'une bo\^ite de m\'edicament avec bascule dynamique de th\`eme (\textbf{Clair / Sombre}).
 
 \subsection*{\textbf{\'Etape 1 :} Import du rapport m\'edical PDF et d\'etection de l'allergie}
 La patiente importe le document \texttt{Rapport M\'edicale - Fatima-Zahra.pdf} dans le module \textbf{Profil M\'edical}. Comme le montrent les Figures 8.10, 8.11 et 8.12, le syst\`eme extrait le nom complet, le num\'ero de contact d'urgence (\texttt{06900630068006}), les notes cliniques du m\'edecin et isole l'\textbf{allergie \`a la p\'enicilline} sous forme d'un badge \texttt{ALLERGIE} actif.
@@ -610,13 +610,13 @@ La patiente importe ensuite l'ordonnance du \textit{Dr. Ahmed EL FASSI} dans \te
 \caption{Cas r\'eel (\'Etape 2b) : extraction des 3 m\'edicaments et synchronisation avec la cloche de notifications}
 \end{figure}
 
-\subsection*{\textbf{\'Etape 3 :} Scan d'Ibuprof\`ene 400\,mg en th\`eme blanc et explication 100\,\% Darija}
-Enfin, dans la version finalis\'ee \`a \textbf{th\`eme blanc m\'edical} dot\'ee de la gestion manuelle de l'historique, la patiente scanne une bo\^ite d'\textit{Ibuprof\`ene Mylan Conseil 400\,mg} dans \textbf{Dwak IA} (Figure 8.15). L'image est normalis\'ee automatiquement avant l'OCR, la mol\'ecule (\textit{Ibuprof\`ene lysinate • 400\,mg}) et la monographie \textit{ANSM / Th\'eriaque} sont valid\'ees, une alerte \texttt{[Mod\'er\'ee]} s'affiche dans la cloche, et l'\textit{Agent de G\'en\'eration} produit une explication int\'egralement en \textbf{Darija marocaine pure} pr\'ecisant le nombre de prises par jour et l'obligation de prise pendant ou juste apr\`es un repas.
+\subsection*{\textbf{\'Etape 3 :} Scan d'Ibuprof\`ene 400\,mg, th\`eme Clair/Sombre et explication 100\,\% Darija}
+Enfin, dans la version finalis\'ee dot\'ee du s\'electeur de th\`eme \textbf{Clair / Sombre} et de la gestion manuelle de l'historique, la patiente scanne une bo\^ite d'\textit{Ibuprof\`ene Mylan Conseil 400\,mg} dans \textbf{Dwak IA} (Figure 8.15). L'image est normalis\'ee automatiquement avant l'OCR, la mol\'ecule (\textit{Ibuprof\`ene • 400\,mg}) et la monographie \textit{ANSM / Th\'eriaque} sont valid\'ees (\textit{Score : 96\,\%}), une alerte \texttt{[Mod\'er\'ee]} s'affiche dans la cloche, et l'\textit{Agent de G\'en\'eration} produit une explication int\'egralement en \textbf{Darija marocaine pure} pr\'ecisant le nombre de prises par jour et l'obligation de prise pendant ou juste apr\`es un repas.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.90\linewidth]{fig_cas_6_dwak_blanc_darija.jpg}
-\caption{Cas r\'eel (\'Etape 3) : interface finale blanche (\textit{Dwak IA}), alerte mod\'er\'ee et explication 100\,\% Darija avec fr\'equence et repas}
+\includegraphics[width=0.90\linewidth]{fig_cas_6_dwak_darija.jpg}
+\caption{Cas r\'eel (\'Etape 3) : \textit{Dwak IA} avec bouton \textit{Clair/Sombre}, alerte mod\'er\'ee et explication 100\,\% Darija}
 \end{figure}
 
 % =========================================================================
