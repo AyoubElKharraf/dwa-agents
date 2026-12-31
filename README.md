@@ -238,7 +238,15 @@ agent_multimodal_sante/
 
 ---
 
-## 👥 9. Auteurs & Cadre Académique
+## 👥 9. Auteur & Cadre Académique
+* **Auteur :** El Kharraf Ayoub
 * **Programme :** Master en Ingénierie Informatique (M2I) — Semestre 3
 * **Module :** Module 7 — Automatisation IA & Systèmes Multi-Agents
 * **Projet :** Sujet 2 — Système Multi-Agents Médical Multimodal (Darija, FR, EN)
+
+---
+
+## 📄 10. Licence
+Ce projet est distribué sous licence **[MIT License](./LICENSE)** — Copyright © 2026 **El Kharraf Ayoub**.
+
+> *Note : La licence MIT couvre le code source et la documentation du projet. L'utilisation de l'API tierce Anthropic Claude reste soumise aux conditions d'Anthropic, et les références médicales d'exemple (ANSM, Vidal, marques citées) sont mentionnées à titre purement démonstratif et académique (logiciel fourni « tel quel », ne constitue pas un dispositif médical certifié).*
