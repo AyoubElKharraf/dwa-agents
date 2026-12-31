@@ -135,6 +135,10 @@ const uiTranslations: Record<string, Record<Exclude<UiLanguage, "FR">, string>> 
   "Médicaments déjà enregistrés dans votre espace": { EN: "Medications already saved in your space", AR: "الأدوية المسجلة مسبقاً في مساحتك" },
   "Ordonnances déjà sauvegardées pour": { EN: "Prescriptions already saved for", AR: "الوصفات المحفوظة مسبقاً لـ" },
   "Réinitialiser / Nouveau scan": { EN: "Reset / New scan", AR: "إعادة تعيين / مسح جديد" },
+  "Clair": { EN: "Light", AR: "فاتح" },
+  "Sombre": { EN: "Dark", AR: "داكن" },
+  "Passer en mode sombre": { EN: "Switch to dark mode", AR: "التبديل إلى الوضع الداكن" },
+  "Passer en mode clair": { EN: "Switch to light mode", AR: "التبديل إلى الوضع الفاتح" },
 };
 
 export function translateUi(text: string, language: UiLanguage): string {

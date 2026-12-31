@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { HeartPulse, Lock, User, LogIn, UserPlus, ShieldCheck, Languages } from "lucide-react";
+import { HeartPulse, Lock, User, LogIn, UserPlus, ShieldCheck, Languages, Sun, Moon } from "lucide-react";
 import {
   loginPatient,
   registerPatient,
@@ -7,6 +7,7 @@ import {
   type PatientUser,
 } from "../services/patientDbService";
 import { useLanguage } from "../i18n/LanguageContext";
+import { useTheme } from "../theme/ThemeContext";
 import type { AppLang } from "../i18n/translations";
 
 interface LoginScreenProps {
@@ -19,6 +20,7 @@ interface LoginScreenProps {
  */
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => {
   const { lang, setLang, dir, t } = useLanguage();
+  const { theme, toggleTheme } = useTheme();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
@@ -52,21 +54,38 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
       <div className="absolute top-10 left-1/4 w-96 h-96 bg-emerald-200/35 rounded-full blur-[130px] pointer-events-none" />
       <div className="absolute bottom-10 right-1/4 w-96 h-96 bg-sky-200/35 rounded-full blur-[130px] pointer-events-none" />
 
-      {/* Top right language switcher */}
-      <div className="absolute top-5 right-5 flex items-center gap-1 rounded-xl bg-white border border-slate-200 shadow-sm p-1 text-xs">
-        <Languages size={14} className="text-slate-500 ml-1.5" />
-        {(["fr", "ar", "en"] as AppLang[]).map((l) => (
-          <button
-            key={l}
-            type="button"
-            onClick={() => setLang(l)}
-            className={`px-2.5 py-1 rounded-lg font-bold text-[11px] uppercase transition ${
-              lang === l ? "bg-emerald-600 text-white" : "text-slate-500 hover:text-slate-900"
-            }`}
-          >
-            {l}
-          </button>
-        ))}
+      {/* Top right theme & language switchers */}
+      <div className="absolute top-5 right-5 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          title={theme === "light" ? "Mode sombre" : "Mode clair"}
+          aria-label={theme === "light" ? "Mode sombre" : "Mode clair"}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-slate-200 shadow-sm px-3 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 transition"
+        >
+          {theme === "light" ? (
+            <Moon size={14} className="text-indigo-600" />
+          ) : (
+            <Sun size={14} className="text-amber-400" />
+          )}
+          <span>{theme === "light" ? "Sombre" : "Clair"}</span>
+        </button>
+
+        <div className="flex items-center gap-1 rounded-xl bg-white border border-slate-200 shadow-sm p-1 text-xs">
+          <Languages size={14} className="text-slate-500 ml-1.5" />
+          {(["fr", "ar", "en"] as AppLang[]).map((l) => (
+            <button
+              key={l}
+              type="button"
+              onClick={() => setLang(l)}
+              className={`px-2.5 py-1 rounded-lg font-bold text-[11px] uppercase transition ${
+                lang === l ? "bg-emerald-600 text-white" : "text-slate-500 hover:text-slate-900"
+              }`}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-7 shadow-xl shadow-slate-200/70 space-y-6 relative z-10">

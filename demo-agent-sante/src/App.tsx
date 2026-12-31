@@ -24,6 +24,8 @@ import {
   AlertTriangle,
   History,
   RotateCcw,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { ScanModal } from "./components/ScanModal";
 import { ArabicVoiceModal } from "./components/ArabicVoiceModal";
@@ -55,6 +57,7 @@ import type {
 } from "./types/agentTypes";
 import { translateUi, type UiLanguage } from "./uiTranslations";
 import { useLanguage } from "./i18n/LanguageContext";
+import { useTheme } from "./theme/ThemeContext";
 import type { AppLang } from "./i18n/translations";
 
 // Definition of views in Health Hub
@@ -87,6 +90,7 @@ function getChatResponseLanguage(message: string, selectedLanguage: UiLanguage):
 export function App() {
   const [currentTab, setCurrentTab] = useState<HealthTab>("accueil");
   const { lang: appLang, setLang: setAppLang, t: tI18n } = useLanguage();
+  const { theme, toggleTheme } = useTheme();
   const lang: UiLanguage = appLang === "ar" ? "AR" : appLang === "en" ? "EN" : "FR";
   const setLang = (next: UiLanguage) => {
     const nextAppLang = next.toLowerCase() as AppLang;
@@ -1126,6 +1130,22 @@ export function App() {
                 </div>
               )}
             </div>
+
+            {/* Theme Toggle (Clair / Sombre) */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={theme === "light" ? t("Passer en mode sombre") : t("Passer en mode clair")}
+              aria-label={theme === "light" ? t("Passer en mode sombre") : t("Passer en mode clair")}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 border border-slate-200 px-2.5 py-2 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:border-slate-300 transition"
+            >
+              {theme === "light" ? (
+                <Moon size={15} className="text-indigo-600" />
+              ) : (
+                <Sun size={15} className="text-amber-400" />
+              )}
+              <span className="hidden xl:inline">{theme === "light" ? t("Sombre") : t("Clair")}</span>
+            </button>
 
             {/* Lang Switcher */}
             <div className="flex items-center gap-1 rounded-xl bg-slate-100 border border-slate-200 p-1 text-xs">
