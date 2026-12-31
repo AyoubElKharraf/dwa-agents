@@ -11,10 +11,16 @@ type VoiceCallbacks = {
 /** Agent vocal : adaptation orale via Claude (Darija / FR / EN) + synthèse vocale navigateur (Web Speech). */
 export class VoiceAgent {
   private static request: AbortController | null = null;
+  private static activeUtterance: SpeechSynthesisUtterance | null = null;
 
   public static stop(): void {
     this.request?.abort();
     this.request = null;
+    if (this.activeUtterance) {
+      this.activeUtterance.onend = null;
+      this.activeUtterance.onerror = null;
+      this.activeUtterance = null;
+    }
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
@@ -73,14 +79,27 @@ export class VoiceAgent {
       utterance.lang = targetLang;
       utterance.rate = 0.95;
       utterance.onend = () => {
-        if (this.request === request) this.request = null;
+        if (request.signal.aborted || this.request !== request) return;
+        this.request = null;
+        this.activeUtterance = null;
         callbacks.onEnd?.();
       };
-      utterance.onerror = () => {
-        if (this.request === request) this.request = null;
+      utterance.onerror = (event) => {
+        // Ignorer les annulations normales déclenchées par stop() ou remplacement de lecture
+        if (
+          request.signal.aborted ||
+          this.request !== request ||
+          event.error === "interrupted" ||
+          event.error === "canceled"
+        ) {
+          return;
+        }
+        this.request = null;
+        this.activeUtterance = null;
         callbacks.onError?.("Erreur pendant la synthèse vocale du navigateur.");
         callbacks.onEnd?.();
       };
+      this.activeUtterance = utterance;
       window.speechSynthesis.speak(utterance);
       return;
     }

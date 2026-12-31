@@ -1,3 +1,8 @@
+/**
+ * Service de persistance locale par patient basé sur IndexedDB (`marocpulse_patient_db`).
+ * Garantit l'isolation complète des données (profil médical, scans Dwak IA, ordonnances,
+ * notifications) entre comptes patients sans nécessiter de serveur backend pour le MVP.
+ */
 import type { MedicationItem, OrdonnanceData, SharedState } from "../types/agentTypes";
 import type { MedicationNotification } from "./medicationTrackerService";
 import type { AppLang } from "../i18n/translations";
@@ -79,6 +84,7 @@ const STORE_USERS = "users";
 const STORE_RECORDS = "patient_records";
 const SESSION_KEY = "marocpulse_active_user_key";
 
+/** Normalise le nom du patient en clé stable insensible à la casse et aux accents. */
 export function normalizeUsername(name: string): string {
   return name
     .trim()
@@ -88,6 +94,7 @@ export function normalizeUsername(name: string): string {
     .replace(/\s+/g, "_");
 }
 
+/** Calcule l'empreinte SHA-256 du mot de passe via Web Crypto (repli Base64 si indisponible). */
 export async function hashPassword(password: string): Promise<string> {
   if (typeof window !== "undefined" && window.crypto?.subtle) {
     const encoded = new TextEncoder().encode(password);
@@ -169,6 +176,7 @@ function putInStore<T>(storeName: string, value: T): Promise<void> {
   );
 }
 
+/** Crée un nouveau compte patient et initialise son espace IndexedDB isolé. */
 export async function registerPatient(
   name: string,
   password: string
@@ -208,6 +216,7 @@ export async function registerPatient(
   return { user, record };
 }
 
+/** Vérifie les identifiants patient et charge ses données isolées depuis IndexedDB. */
 export async function loginPatient(
   name: string,
   password: string
@@ -243,6 +252,7 @@ export async function loginPatient(
   return { user, record };
 }
 
+/** Restaure la session active après rechargement de la page si présente dans localStorage. */
 export async function restoreActiveSession(): Promise<{
   user: PatientUser;
   record: PatientRecord;

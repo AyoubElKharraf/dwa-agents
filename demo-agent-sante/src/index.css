@@ -8,14 +8,15 @@
 
 @layer base {
   :root {
-    color-scheme: dark;
-    background: #07111f;
+    color-scheme: light;
+    background: #ffffff;
   }
 
   body {
     min-width: 320px;
     min-height: 100vh;
-    background: #07111f;
+    background: #f8fafc;
+    color: #0f172a;
     font-family: "Manrope", ui-sans-serif, system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
   }

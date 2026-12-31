@@ -52,25 +52,25 @@ export interface PharmacologyAlert {
   sourceCitation: string;
 }
 
+export interface MultilingualLangBlock {
+  summary: string;
+  instructions: string;
+  risks: string;
+  disclaimer: string;
+}
+
 export interface MultilingualOutput {
-  fr: {
-    summary: string;
-    instructions: string;
-    risks: string;
-    disclaimer: string;
-  };
-  darija: {
-    summary: string;
-    instructions: string;
-    risks: string;
-    disclaimer: string;
-  };
-  en: {
-    summary: string;
-    instructions: string;
-    risks: string;
-    disclaimer: string;
-  };
+  fr: MultilingualLangBlock;
+  darija: MultilingualLangBlock;
+  en: MultilingualLangBlock;
+  perMedication?: Record<
+    string,
+    {
+      fr: MultilingualLangBlock;
+      darija: MultilingualLangBlock;
+      en: MultilingualLangBlock;
+    }
+  >;
 }
 
 export interface PatientMedicalProfile {

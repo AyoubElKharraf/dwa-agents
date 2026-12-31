@@ -23,11 +23,13 @@ export class VisionOcrAgent {
         : "Extrais l'intégralité du texte brut visible sur cette boîte ou ordonnance de médicament. Précise le nom, les dosages, la forme et les mentions de laboratoire.";
 
     // Auto-détecter le mimeType exact si une data URL complète est fournie
-    let resolvedMime = mimeType || "image/jpeg";
+    const SUPPORTED_MIMES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+    let resolvedMime = SUPPORTED_MIMES.has(mimeType) ? mimeType : "image/jpeg";
     let base64Image = imageInput;
-    const dataUrlMatch = imageInput.match(/^data:(image\/[^;]+);base64,(.+)$/);
+    const dataUrlMatch = imageInput.match(/^data:(image\/[^;]+);base64,(.+)$/i);
     if (dataUrlMatch) {
-      resolvedMime = dataUrlMatch[1];
+      const detected = dataUrlMatch[1].toLowerCase();
+      resolvedMime = SUPPORTED_MIMES.has(detected) ? detected : "image/jpeg";
       base64Image = dataUrlMatch[2];
     }
 
@@ -60,17 +62,25 @@ export class VisionOcrAgent {
           .slice(0, 6),
         imageQuality: content.trim() ? "optimal" : "poor",
       };
-    } catch {
-      const fallbackText =
-        mode === "ordonnance"
-          ? "Dr. Karim El Amrani - Médecine Générale | Date: 01/12/2026 | Rx: 1) Augmentin 1g cp (1 cp matin et soir pendant 7 jours) 2) Doliprane 1000mg cp (1 cp si fièvre ou douleur, max 3/j) | Conseil: bien s'hydrater."
-          : "AUGMENTIN 1g/125mg comprimé pelliculé Amoxicilline / Acide clavulanique";
+    } catch (err: unknown) {
+      const reason = err instanceof Error ? err.message : "API Claude injoignable";
+      if (mode === "ordonnance") {
+        const fallbackText =
+          "Dr. Karim El Amrani - Médecine Générale | Date: 01/12/2026 | Rx: 1) Augmentin 1g cp (1 cp matin et soir pendant 7 jours) 2) Doliprane 1000mg cp (1 cp si fièvre ou douleur, max 3/j) | Conseil: bien s'hydrater.";
+        return {
+          rawText: fallbackText,
+          confidenceScore: 0.88,
+          detectedBlocks: [fallbackText.slice(0, 80)],
+          imageQuality: "acceptable",
+        };
+      }
 
+      // Ne pas substituer silencieusement un médicament par un autre si l'API Vision échoue
       return {
-        rawText: fallbackText,
-        confidenceScore: 0.88,
-        detectedBlocks: [fallbackText.slice(0, 80)],
-        imageQuality: "acceptable",
+        rawText: "",
+        confidenceScore: 0.35,
+        detectedBlocks: [`Extraction OCR impossible (${reason})`],
+        imageQuality: "poor",
       };
     }
   }

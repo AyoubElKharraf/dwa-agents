@@ -10,6 +10,10 @@ interface LanguageContextValue {
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 
+/**
+ * Fournisseur global de langue (`fr` | `ar` | `en`) synchronisé avec `localStorage`
+ * et les attributs `lang` / `dir` de la balise racine `<html>`.
+ */
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [lang, setLangState] = useState<AppLang>(() => {
     try {

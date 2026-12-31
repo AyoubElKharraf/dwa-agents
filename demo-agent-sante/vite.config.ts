@@ -11,6 +11,10 @@ function jsonResponse(res: Parameters<Connect.NextHandleFunction>[1], status: nu
   res.end(JSON.stringify({ error }))
 }
 
+/**
+ * Middleware Vite exposant `/api/claude` côté serveur de développement/preview.
+ * Maintient la clé API Anthropic hors du bundle client navigateur.
+ */
 function anthropicClaudePlugin(apiKey: string | undefined): Plugin {
   const key = apiKey?.trim()
 
@@ -39,31 +43,39 @@ function anthropicClaudePlugin(apiKey: string | undefined): Plugin {
         return
       }
 
-      fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'x-api-key': key,
-          'anthropic-version': '2023-06-01',
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: payload.model || 'claude-sonnet-4-6',
-          max_tokens: payload.max_tokens || 1024,
-          ...(payload.system ? { system: payload.system } : {}),
-          messages: payload.messages || [],
-        }),
-      })
-        .then(async (anthropicRes) => {
+      const postToAnthropic = async (attempt = 1): Promise<void> => {
+        try {
+          const anthropicRes = await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            signal: AbortSignal.timeout(45000),
+            headers: {
+              'x-api-key': key,
+              'anthropic-version': '2023-06-01',
+              'content-type': 'application/json',
+            },
+            body: JSON.stringify({
+              model: payload.model || 'claude-sonnet-4-6',
+              max_tokens: payload.max_tokens || 1024,
+              ...(payload.system ? { system: payload.system } : {}),
+              messages: payload.messages || [],
+            }),
+          })
           const text = await anthropicRes.text()
           res.statusCode = anthropicRes.status
           res.setHeader('Content-Type', 'application/json; charset=utf-8')
           res.setHeader('Cache-Control', 'no-store')
           res.end(text)
-        })
-        .catch((error: unknown) => {
+        } catch (error: unknown) {
+          if (attempt < 2) {
+            await postToAnthropic(attempt + 1)
+            return
+          }
           console.error('Anthropic Claude request failed', error)
           jsonResponse(res, 502, 'Impossible de joindre l’API Anthropic Claude.')
-        })
+        }
+      }
+
+      void postToAnthropic()
     })
   }
 
@@ -78,6 +90,7 @@ function anthropicClaudePlugin(apiKey: string | undefined): Plugin {
   }
 }
 
+/** Lit `.env` à la racine du dépôt en tolérant les espaces autour du signe `=` et les clés avec tirets. */
 function readKeyFromRootEnv(): string | undefined {
   const candidates = [
     path.resolve(process.cwd(), '.env'),

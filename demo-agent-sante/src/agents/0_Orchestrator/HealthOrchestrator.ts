@@ -82,7 +82,7 @@ export class HealthOrchestrator {
 
     // 6. Agent de Génération
     this.addTrace("Agent de Génération", "Rédaction vulgarisée multilingue", "Génération Darija, Français et Anglais");
-    const multiOutput = await GenerationAgent.generate(meds, alerts);
+    const multiOutput = await GenerationAgent.generate(meds, alerts, ragSources);
     this.state.multilingualOutput = multiOutput;
     this.addTrace("Agent de Génération", "Génération multilingue terminée", "Traductions prêtes");
 
@@ -114,12 +114,32 @@ export class HealthOrchestrator {
       const ocrResults = await Promise.all(
         imagesToAnalyze.map((img) => VisionOcrAgent.analyzeImage(img, "medication"))
       );
-      this.state.ocrRawText = ocrResults
-        .map((r, i) => `[Image ${i + 1}] ${r.rawText}`)
-        .join("\n");
+      const validOcr = ocrResults
+        .map((r, i) => ({ raw: r.rawText.trim(), index: i + 1, block: r.detectedBlocks[0] }))
+        .filter((x) => x.raw.length > 0);
+
+      this.state.ocrRawText = validOcr.map((x) => `[Image ${x.index}] ${x.raw}`).join("\n");
       const avgConfidence =
         ocrResults.reduce((sum, r) => sum + r.confidenceScore, 0) / ocrResults.length;
       this.state.ocrConfidence = avgConfidence;
+
+      if (validOcr.length === 0) {
+        const failureDetail = ocrResults[0]?.detectedBlocks?.[0] || "Extraction OCR impossible";
+        this.addTrace("Agent Vision & OCR", "Échec extraction OCR", failureDetail, "error");
+        this.state.identifiedMedications = [];
+        this.state.validation = {
+          status: "NEEDS_CLARIFICATION",
+          reasoning: `${failureDetail}. Vérifiez la connexion à l'API Claude (/api/claude) ou reprenez une photo plus nette de la boîte.`,
+          checks: {
+            imageConsistency: false,
+            ragEvidenceVerified: false,
+            disclaimerPresent: true,
+            dosageSafety: true,
+          },
+        };
+        return this.state;
+      }
+
       this.addTrace(
         "Agent Vision & OCR",
         "Extraction OCR terminée",
@@ -133,8 +153,25 @@ export class HealthOrchestrator {
       this.addTrace(
         "Agent d'Identification",
         `${meds.length} médicament(s) normalisé(s)`,
-        meds.map((m) => `${m.commercialName} (${m.dosage})`).join(" • ")
+        meds.length > 0
+          ? meds.map((m) => `${m.commercialName} (${m.dosage})`).join(" • ")
+          : "Aucun médicament réel détecté sur le texte OCR",
+        meds.length > 0 ? "success" : "warning"
       );
+
+      if (meds.length === 0) {
+        this.state.validation = {
+          status: "NEEDS_CLARIFICATION",
+          reasoning: "Aucun médicament reconnu sur cette photo. Prenez une photo plus nette montrant le nom et le dosage de la boîte.",
+          checks: {
+            imageConsistency: avgConfidence >= 0.5,
+            ragEvidenceVerified: false,
+            disclaimerPresent: true,
+            dosageSafety: true,
+          },
+        };
+        return this.state;
+      }
 
       await this.runClinicalEvaluationPipeline(meds);
     } catch (err: unknown) {

@@ -130,6 +130,11 @@ const uiTranslations: Record<string, Record<Exclude<UiLanguage, "FR">, string>> 
   "Voir le texte OCR brut": { EN: "View raw OCR text", AR: "عرض نص OCR الخام" },
   "Masquer le texte OCR brut": { EN: "Hide raw OCR text", AR: "إخفاء نص OCR الخام" },
   "Poser une question sur cette ordonnance": { EN: "Ask AI about this prescription", AR: "اسأل المساعد عن هذه الوصفة" },
+  "Vider l'historique & recommencer": { EN: "Clear history & start over", AR: "مسح السجل والبدء من جديد" },
+  "Supprimer cet élément": { EN: "Delete this item", AR: "حذف هذا العنصر" },
+  "Médicaments déjà enregistrés dans votre espace": { EN: "Medications already saved in your space", AR: "الأدوية المسجلة مسبقاً في مساحتك" },
+  "Ordonnances déjà sauvegardées pour": { EN: "Prescriptions already saved for", AR: "الوصفات المحفوظة مسبقاً لـ" },
+  "Réinitialiser / Nouveau scan": { EN: "Reset / New scan", AR: "إعادة تعيين / مسح جديد" },
 };
 
 export function translateUi(text: string, language: UiLanguage): string {

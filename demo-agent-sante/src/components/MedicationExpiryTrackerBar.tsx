@@ -19,6 +19,11 @@ interface MedicationExpiryTrackerBarProps {
 
 type SpeedMode = 1 | 3600 | 86400;
 
+/**
+ * Panneau temps réel remplaçant le bloc 3 d'Ordonnance Patient.
+ * Gère le décompte par médicament, l'estimation d'expiration (API/fallback),
+ * les contrôles de simulation (1x/1h/1j, J-1, Fin) et l'émission d'alertes.
+ */
 export const MedicationExpiryTrackerBar: React.FC<MedicationExpiryTrackerBarProps> = ({
   sessionId,
   medications,
@@ -266,15 +271,15 @@ export const MedicationExpiryTrackerBar: React.FC<MedicationExpiryTrackerBarProp
   if (tracked.length === 0) return null;
 
   return (
-    <section className="rounded-2xl border border-cyan-500/30 bg-slate-900/75 p-5 space-y-4">
+    <section className="rounded-2xl border border-cyan-200 bg-white p-5 space-y-4 shadow-sm">
       {/* Header + Contrôles de simulation */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
         <div>
-          <h3 className="flex items-center gap-2 text-sm font-bold text-cyan-300">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-cyan-700">
             <Clock size={16} />
             {t("Suivi de Traitement & Dates d'Expiration (Temps Réel)")}
           </h3>
-          <p className="text-[11px] text-slate-400 mt-0.5">
+          <p className="text-[11px] text-slate-500 mt-0.5">
             {t("Chrono automatique par médicament • Alertes synchronisées à J-1 et en fin de traitement")}
           </p>
         </div>
@@ -283,7 +288,7 @@ export const MedicationExpiryTrackerBar: React.FC<MedicationExpiryTrackerBarProp
           <button
             type="button"
             onClick={() => setIsRunning((r) => !r)}
-            className="inline-flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 text-xs font-semibold text-white transition"
+            className="inline-flex items-center gap-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-800 transition"
           >
             {isRunning ? <Pause size={13} /> : <Play size={13} />}
             {isRunning ? "Pause" : "Play"}
@@ -292,7 +297,7 @@ export const MedicationExpiryTrackerBar: React.FC<MedicationExpiryTrackerBarProp
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition"
+            className="inline-flex items-center gap-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition"
           >
             <RotateCcw size={13} /> Reset
           </button>
@@ -310,8 +315,8 @@ export const MedicationExpiryTrackerBar: React.FC<MedicationExpiryTrackerBarProp
               onClick={() => setSpeed(opt.val)}
               className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
                 speed === opt.val
-                  ? "bg-cyan-500 text-slate-950"
-                  : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                  ? "bg-cyan-600 text-white"
+                  : "bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200"
               }`}
             >
               {opt.label}
@@ -321,7 +326,7 @@ export const MedicationExpiryTrackerBar: React.FC<MedicationExpiryTrackerBarProp
           <button
             type="button"
             onClick={handleSimulateJ1}
-            className="inline-flex items-center gap-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 px-2.5 py-1.5 text-xs font-bold text-amber-300 transition"
+            className="inline-flex items-center gap-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2.5 py-1.5 text-xs font-bold text-amber-800 transition"
           >
             <Zap size={13} /> Simuler J-1
           </button>
@@ -329,7 +334,7 @@ export const MedicationExpiryTrackerBar: React.FC<MedicationExpiryTrackerBarProp
           <button
             type="button"
             onClick={handleSimulateEnd}
-            className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 px-2.5 py-1.5 text-xs font-bold text-emerald-300 transition"
+            className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 px-2.5 py-1.5 text-xs font-bold text-emerald-700 transition"
           >
             <CheckCircle2 size={13} /> Simuler Fin
           </button>
@@ -339,8 +344,8 @@ export const MedicationExpiryTrackerBar: React.FC<MedicationExpiryTrackerBarProp
             onClick={() => setSimulateApiOffline((v) => !v)}
             className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold border transition ${
               simulateApiOffline
-                ? "bg-rose-500/20 border-rose-500/40 text-rose-300"
-                : "bg-slate-800 border-slate-700 text-slate-400 hover:text-white"
+                ? "bg-rose-50 border-rose-300 text-rose-700"
+                : "bg-slate-100 border-slate-300 text-slate-600 hover:text-slate-900"
             }`}
             title="Simuler une coupure API pour tester le fallback déterministe"
           >
@@ -359,24 +364,24 @@ export const MedicationExpiryTrackerBar: React.FC<MedicationExpiryTrackerBarProp
 
           const statusBadgeClass =
             item.expiryStatus === "Expiré"
-              ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
+              ? "bg-rose-50 text-rose-700 border-rose-200"
               : item.expiryStatus === "Expire bientôt"
-              ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+              ? "bg-amber-50 text-amber-800 border-amber-200"
               : item.expiryStatus === "Fin de traitement"
-              ? "bg-indigo-500/20 text-indigo-300 border-indigo-500/40"
-              : "bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
+              ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+              : "bg-emerald-50 text-emerald-700 border-emerald-200";
 
           return (
             <div
               key={item.id}
-              className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-2.5"
+              className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5"
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="text-sm font-bold text-white">
-                    {item.name} <span className="text-xs font-normal text-slate-400">• {item.dosage}</span>
+                  <p className="text-sm font-bold text-slate-900">
+                    {item.name} <span className="text-xs font-normal text-slate-500">• {item.dosage}</span>
                   </p>
-                  <p className="text-[11px] text-emerald-400">{item.dci}</p>
+                  <p className="text-[11px] font-medium text-emerald-700">{item.dci}</p>
                 </div>
                 <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${statusBadgeClass}`}>
                   {item.expiryStatus}
@@ -384,15 +389,15 @@ export const MedicationExpiryTrackerBar: React.FC<MedicationExpiryTrackerBarProp
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 text-slate-300">
-                  <Calendar size={13} className="text-cyan-400" />
+                <span className="inline-flex items-center gap-1.5 text-slate-700">
+                  <Calendar size={13} className="text-cyan-600" />
                   Exp. : <strong>{item.expiryDate}</strong>
-                  <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-amber-300">
+                  <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
                     {item.expirySource === "ordonnance" ? "Ordonnance" : "Estimé / API"}
                   </span>
                 </span>
 
-                <span dir="ltr" className="font-mono text-xs font-bold text-cyan-300">
+                <span dir="ltr" className="font-mono text-xs font-bold text-cyan-700">
                   {item.remainingSeconds > 0
                     ? `${daysLeft}j restant(s) • ${formatCountdown(item.remainingSeconds)}`
                     : "00:00:00 • Terminé"}
@@ -400,10 +405,10 @@ export const MedicationExpiryTrackerBar: React.FC<MedicationExpiryTrackerBarProp
               </div>
 
               {/* Barre de progression */}
-              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
                 <div
                   className={`h-full transition-all duration-300 ${
-                    item.remainingSeconds === 0 ? "bg-indigo-500" : "bg-gradient-to-r from-cyan-500 to-emerald-400"
+                    item.remainingSeconds === 0 ? "bg-indigo-600" : "bg-gradient-to-r from-cyan-500 to-emerald-500"
                   }`}
                   style={{ width: `${pct}%` }}
                 />
@@ -414,8 +419,8 @@ export const MedicationExpiryTrackerBar: React.FC<MedicationExpiryTrackerBarProp
       </div>
 
       {/* Disclaimer non contractuel */}
-      <p className="flex items-center gap-1.5 text-[11px] text-slate-400 pt-1">
-        <AlertTriangle size={12} className="text-amber-400 shrink-0" />
+      <p className="flex items-center gap-1.5 text-[11px] text-slate-500 pt-1">
+        <AlertTriangle size={12} className="text-amber-600 shrink-0" />
         Simulation et aide au suivi uniquement (dates estimées non contractuelles). Ne remplace pas l'avis d'un médecin ou d'un pharmacien.
       </p>
     </section>

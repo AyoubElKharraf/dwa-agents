@@ -20,9 +20,13 @@ export class IdentificationAgent {
   }
 
   public static async identify(rawOcrText: string): Promise<MedicationItem[]> {
+    const cleanedOcr = rawOcrText.replace(/\[Image\s+\d+\]\s*/gi, "").trim();
+    if (!cleanedOcr) {
+      return [];
+    }
     const prompt = `À partir de ce texte brut extrait d'une ou plusieurs boîtes de médicaments ou ordonnance :
-"${rawOcrText}"
-Extrais TOUS les médicaments présents et normalise-les en JSON strict :
+${JSON.stringify(rawOcrText)}
+Extrais TOUS les médicaments présents et normalise-les en JSON strict. Si aucun médicament réel n'est identifiable dans le texte, retourne {"medications": []}.
 {
   "medications": [
     {
@@ -45,31 +49,31 @@ Extrais TOUS les médicaments présents et normalise-les en JSON strict :
         detectedInstructions?: string;
       }>(prompt);
 
-      const list = Array.isArray(parsed.medications) && parsed.medications.length > 0
+      const candidates = Array.isArray(parsed.medications)
         ? parsed.medications
-        : [parsed];
+        : parsed.commercialName
+        ? [parsed]
+        : [];
 
-      return list.map((item, idx) => ({
+      const valid = candidates.filter(
+        (item) => typeof item?.commercialName === "string" && item.commercialName.trim().length > 0
+      );
+
+      if (valid.length === 0) {
+        return [];
+      }
+
+      return valid.map((item, idx) => ({
         id: `med-${Date.now()}-${idx}`,
-        commercialName: item.commercialName || "Médicament identifié",
-        dci: item.dci || "Substance active",
-        dosage: item.dosage || "Standard",
-        form: item.form || "Comprimé",
-        detectedInstructions: item.detectedInstructions || "Respecter la prescription médicale",
+        commercialName: item.commercialName!.trim(),
+        dci: item.dci?.trim() || item.commercialName!.trim(),
+        dosage: item.dosage?.trim() || "Non précisé",
+        form: item.form?.trim() || "Forme non précisée",
+        detectedInstructions: item.detectedInstructions?.trim() || "Respecter la prescription médicale",
         confidenceScore: 0.96,
       }));
     } catch {
-      return [
-        {
-          id: `med-${Date.now()}`,
-          commercialName: "Augmentin",
-          dci: "Amoxicilline / Acide Clavulanique",
-          dosage: "1g",
-          form: "Comprimé pelliculé",
-          detectedInstructions: "1 comprimé matin et soir au milieu des repas",
-          confidenceScore: 0.92,
-        },
-      ];
+      return [];
     }
   }
 

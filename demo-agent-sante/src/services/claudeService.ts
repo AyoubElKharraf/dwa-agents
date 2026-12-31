@@ -1,7 +1,7 @@
 /**
- * Client pour l'API Anthropic Claude via le proxy serveur Vite (/api/claude).
- * Utilisé par l'agent de validation clinique pour un contrôle croisé indépendant
- * (modèle différent de Coarena/Gemini).
+ * Client unifié pour l'API Anthropic Claude via le proxy serveur Vite (/api/claude).
+ * Supporte le texte, les images (base64) et les documents PDF afin qu'aucune clé secrète
+ * ne soit exposée côté navigateur.
  */
 
 export type ClaudeContentBlock =
@@ -14,6 +14,13 @@ export interface ClaudeMessage {
   content: string | ClaudeContentBlock[];
 }
 
+/**
+ * Envoie une requête de complétion à Claude via `/api/claude` et retourne le texte généré.
+ * @param messages Historique / contenu multimodal (texte, image, PDF).
+ * @param system Prompt système optionnel pour contraindre le format ou le rôle clinique.
+ * @param model Identifiant du modèle Anthropic actif.
+ * @param maxTokens Plafond de tokens en sortie.
+ */
 export async function callClaude(
   messages: ClaudeMessage[],
   system?: string,

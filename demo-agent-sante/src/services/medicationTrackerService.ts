@@ -1,3 +1,8 @@
+/**
+ * Service de suivi temporel des traitements et d'estimation des dates d'expiration.
+ * Combine l'extraction d'ordonnance, l'interrogation OpenFDA et un repli déterministe
+ * clairement identifié comme non contractuel.
+ */
 export type TrackerAlertType = "J-1" | "TERMINÉ" | "EXPIRATION";
 
 export type ExpiryStatus = "Valide" | "Expire bientôt" | "Expiré" | "Fin de traitement";
@@ -28,6 +33,7 @@ export interface TrackedMedication {
   alertedExpiry?: boolean;
 }
 
+/** Extrait le nombre de jours de traitement depuis le texte prescrit (ou applique une valeur par défaut). */
 export function parseDurationDays(durationText?: string, medName?: string): number {
   if (durationText) {
     const match = durationText.match(/(\d+)\s*(?:j|jour|jours|day|days)/i);
@@ -42,6 +48,7 @@ export function parseDurationDays(durationText?: string, medName?: string): numb
   return 5;
 }
 
+/** Évalue le statut courant (Valide, Expire bientôt, Expiré ou Fin de traitement). */
 export function computeExpiryStatus(
   expiryDateStr: string,
   remainingSeconds: number
@@ -97,6 +104,7 @@ export async function resolveMedicationExpiry(
   return { expiryDate: fallbackDate.toISOString().slice(0, 10), expirySource: "estimation" };
 }
 
+/** Formate un décompte en secondes vers `Xj HH:MM:SS` ou `HH:MM:SS`. */
 export function formatCountdown(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
   const days = Math.floor(safe / 86400);
