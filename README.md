@@ -129,58 +129,61 @@ Chaque action d'un agent génère un enregistrement horodaté consultable en dir
 
 ## 🛡️ 5. Fiabilité, Sécurité & Anti-Hallucination
 
-1. **Principe de Précaution :** Si la confiance OCR est trop faible ($< 50\%$) ou si l'image est floue, le système refuse formellement d'inventer un médicament et émet un statut `NEEDS_CLARIFICATION` invitant à reprendre une photo.
-2. **Anti-Hallucination Stricte :** L'Agent de Validation bloque le passage à la génération si une affirmation médicale n'est pas sourcée mot à mot dans les extraits RAG.
-3. **Détection Critique d'Allergies :** Le système croise les DCI avec le dossier du patient. *Exemple :* Si un patient allergique à la pénicilline scanne de l'Augmentin (Amoxicilline), une alerte rouge de gravité `Majeure / Contre-indication Absolue` est immédiatement déclenchée pour prévenir tout choc anaphylactique.
-4. **Garantie de Confidentialité :** Le profil médical reste stocké en local (`localStorage`). Seules les données médicales anonymisées sont transmises lors de l'inférence.
+1. **Principe de Précaution :** Si la confiance OCR est trop faible (< 50 %) ou si l'image est illisible/injoignable, le système refuse formellement d'inventer un médicament (retourne une liste vide sans fiche fictive) et émet un statut `NEEDS_CLARIFICATION` accompagné de la trace exacte dans le journal d'audit.
+2. **Normalisation Image Automatique :** Les clichés importés dans Dwak IA sont convertis et redimensionnés en JPEG (`<= 1600 px`) côté navigateur avant inférence Vision, évitant les rejets de format ou de taille (> 5 Mo).
+3. **Anti-Hallucination & Explications Pures :** L'Agent de Validation vérifie l'ancrage documentaire RAG avant la génération. L'Agent de Génération produit des explications **100 % pures** dans la langue demandée (Darija marocaine, Français ou Anglais) avec proposition indicative de fréquence par jour et de prise par rapport aux repas.
+4. **Détection Critique d'Allergies & Alerte Périmètre Rouge + SOS :** Le système croise les DCI avec le dossier du patient et ses traitements déjà enregistrés. En cas de contre-indication majeure/modérée, un **périmètre rouge** encadre toute la page avec message d'alerte, question de confirmation et déclenchement parallèle du protocole **SOS** (`141` SAMU + contact d'urgence).
+5. **Isolation & Thème Adaptatif :** Chaque compte patient dispose de son espace isolé dans **IndexedDB** (`marocpulse_patient_db`, mot de passe haché SHA-256), avec suppression manuelle d'historique et bascule instantanée entre **Mode Clair** et **Mode Sombre**.
 
 ---
 
 ## 📂 6. Structure Modulaire du Répertoire du Projet
 
 ```text
-dwa-agents/
+agent_multimodal_sante/
 ├── README.md                                  # Documentation officielle de référence
+├── LICENSE                                    # Licence MIT (Copyright 2026 El Kharraf Ayoub)
+├── PROJECT_PROGRESS.md                        # Journal d'avancement et vérifications qualité
+├── .gitignore                                 # Protection des secrets (.env.local), node_modules et artefacts
 ├── demo-agent-sante/                          # APPLICATION MULTI-AGENTS INTÉGRÉE (Vite + React + TS)
 │   ├── src/
-│   │   ├── App.tsx                            # Interface Hub Santé (Accueil, Dwak IA, Profil, Diagnostic)
+│   │   ├── App.tsx                            # Hub Santé (Accueil, Dwak IA, Ordonnance, Profil, Chat, SOS)
+│   │   ├── index.css                          # Thème Clair / Sombre (Tailwind v4 + overrides data-theme="dark")
 │   │   ├── types/
 │   │   │   └── agentTypes.ts                  # Schéma SharedState, Trace et interfaces strictes
-│   │   │
 │   │   ├── agents/                            # ARCHITECTURE MODULAIRE DÉDIÉE (1 DOSSIER PAR AGENT)
-│   │   │   ├── 0_Orchestrator/
-│   │   │   │   └── HealthOrchestrator.ts      # 🧭 Orchestrateur central & superviseur du cycle de vie
-│   │   │   ├── 1_VisionOcrAgent/
-│   │   │   │   └── VisionOcrAgent.ts          # 👁️ Agent 1 : Vision & OCR optique multi-angles
-│   │   │   ├── 2_IdentificationAgent/
-│   │   │   │   └── IdentificationAgent.ts     # 🏷️ Agent 2 : Normalisation pharmaceutique (DCI / Dosages)
-│   │   │   ├── 3_RagAgent/
-│   │   │   │   └── RagAgent.ts                # 📚 Agent 3 : Recherche documentaire RAG officielle (ANSM/Vidal)
-│   │   │   ├── 4_PharmacologyAgent/
-│   │   │   │   └── PharmacologyAgent.ts       # 💊 Agent 4 : Pharmacologie clinique, interactions & allergies
-│   │   │   ├── 5_ValidationAgent/
-│   │   │   │   └── ValidationAgent.ts         # ⚖️ Agent 5 : Juge de paix anti-hallucination & conformité
-│   │   │   ├── 6_GenerationAgent/
-│   │   │   │   └── GenerationAgent.ts         # ✍️ Agent 6 : Vulgarisation multilingue (Darija, FR, EN)
-│   │   │   └── 7_VoiceAgent/
-│   │   │       └── VoiceAgent.ts              # 🗣️ Agent 7 : Synthèse vocale TTS en Darija marocaine
-│   │   │
+│   │   │   ├── 0_Orchestrator/HealthOrchestrator.ts
+│   │   │   ├── 1_VisionOcrAgent/VisionOcrAgent.ts
+│   │   │   ├── 2_IdentificationAgent/IdentificationAgent.ts
+│   │   │   ├── 3_RagAgent/RagAgent.ts
+│   │   │   ├── 4_PharmacologyAgent/PharmacologyAgent.ts
+│   │   │   ├── 5_ValidationAgent/ValidationAgent.ts
+│   │   │   ├── 6_GenerationAgent/GenerationAgent.ts
+│   │   │   └── 7_VoiceAgent/VoiceAgent.ts
 │   │   ├── services/
-│   │   │   └── agentService.ts                # Client API Coarena (Modèle Gemini 3.8 Flash) & TTS
-│   │   │
+│   │   │   ├── claudeService.ts               # Client unifié vers le proxy sécurisé /api/claude
+│   │   │   ├── agentService.ts                # Chat médical & triage IA conversationnel
+│   │   │   ├── patientDbService.ts            # Auth locale (SHA-256) & isolation par patient (IndexedDB)
+│   │   │   └── medicationTrackerService.ts    # Calcul d'expiration & notifications temps réel
 │   │   ├── components/
-│   │   │   ├── ScanModal.tsx                  # Modal d'acquisition multi-photos (0/5)
-│   │   │   ├── ArabicVoiceModal.tsx           # Modal vocale interactive avec onde pulsée en Darija
-│   │   │   └── ExecutionTracePanel.tsx        # Tiroir d'affichage en direct de la traçabilité
-│   │   └── index.css                          # Thème Glassmorphism Tailwind & typographies
-│   │
-│   ├── test-agents.mjs                        # Banc d'essai automatisé de test de bout en bout
+│   │   │   ├── LoginScreen.tsx                # Connexion / Création de compte patient isolé
+│   │   │   ├── OrdonnanceView.tsx             # Analyse d'ordonnances multi-lignes
+│   │   │   ├── MedicationExpiryTrackerBar.tsx # Chrono temps réel & simulateur (1x / 1h/s / 1j/s / J-1 / Fin)
+│   │   │   ├── ScanModal.tsx                  # Acquisition multi-photos (0/5)
+│   │   │   ├── ArabicVoiceModal.tsx           # Assistant vocal interactif (Audio + Texte, Darija / FR / EN)
+│   │   │   └── ExecutionTracePanel.tsx        # Journal d'audit multi-agents en direct
+│   │   ├── i18n/                              # Contexte global & traductions FR / AR / EN (RTL/LTR)
+│   │   └── theme/                             # ThemeContext (Mode Clair / Mode Sombre)
+│   ├── vite.config.ts                         # Serveur Vite + middleware proxy sécurisé /api/claude
+│   ├── .env.example                           # Modèle de configuration (sans secret)
 │   └── package.json
-│
-├── vision_ocr/                                # Algorithmes de compression d'images et OCR
+├── rapport/                                   # Rapport académique LaTeX (main.tex, main.pdf, captures réelles)
+├── backend_proxy/                             # Exemple d'Edge Function Supabase pour déploiement cloud
+├── ui_workflows/                              # Spécifications et types de workflows chroniques
+├── vision_ocr/                                # Prototypes et prompts de référence Vision & OCR
 ├── rag_pharmacology/                          # Base de connaissances d'interactions médicamenteuses
 ├── nlp_darija_prompts/                        # Ingénierie des prompts spécialisés Darija marocaine
-└── voice_tts/                                 # Utilitaires de synthèse vocale et d'élocution
+└── voice_tts/                                 # Utilitaires et documentation synthèse vocale
 ```
 
 ---
@@ -211,30 +214,9 @@ npm run dev
 
 ---
 
-## 📂 7. Structure du Projet (Guide Visiteur)
-
-```text
-agent_multimodal_sante/
-├── demo-agent-sante/              # Application web principale (React + TypeScript + Vite)
-│   ├── src/
-│   │   ├── agents/                # 1 Orchestrateur + 7 Agents spécialisés (Vision, DCI, RAG, Pharmaco, Validation, Génération, Vocal)
-│   │   ├── components/            # Composants UI (OrdonnanceView, MedicationExpiryTrackerBar, ArabicVoiceModal, ScanModal, Trace)
-│   │   ├── i18n/                  # Contexte global & dictionnaire FR / AR / EN (RTL/LTR)
-│   │   ├── services/              # Clients API (/api/claude, chat médical, suivi de traitement)
-│   │   └── types/                 # Types partagés (SharedState, MedicationItem, OrdonnanceData)
-│   ├── vite.config.ts             # Serveur Vite + proxy sécurisé /api/claude
-│   └── .env.example               # Modèle de configuration (sans secret)
-├── rapport/                       # Rapport académique LaTeX (main.tex, main.pdf, figures)
-├── backend_proxy/                 # Exemple d'Edge Function Supabase pour déploiement cloud
-├── PROJECT_PROGRESS.md            # Journal d'avancement du projet
-└── .gitignore                     # Protection des secrets (.env.local), node_modules et artefacts
-```
-
----
-
 ## 🔒 8. Confidentialité, Données Fictives & Conformité (RGPD / Loi 09-08)
 * **Données de démonstration fictives :** Les profils patients, ordonnances d'exemple et numéros d'urgence présents par défaut sont purement fictifs.
-* **Architecture Prototype vs Production :** Le stockage dans `localStorage` et le proxy Vite `/api/claude` sont destinés au prototype de démonstration. Une mise en production hospitalière requiert un stockage chiffré au repos, un contrôle d'accès (RBAC), un journal d'audit serveur et un proxy Edge Function authentifié (`backend_proxy/claude-edge-function.ts`) conformes au **RGPD** et à la **Loi marocaine 09-08**.
+* **Architecture Prototype vs Production :** Le stockage local (`IndexedDB` isolé par patient + `localStorage`) et le proxy Vite `/api/claude` sont destinés au prototype de démonstration. Une mise en production hospitalière requiert un stockage chiffré au repos, un contrôle d'accès (RBAC), un journal d'audit serveur et un proxy Edge Function authentifié (`backend_proxy/claude-edge-function.ts`) conformes au **RGPD** et à la **Loi marocaine 09-08**.
 
 ---
 
