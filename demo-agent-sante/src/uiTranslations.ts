@@ -139,6 +139,16 @@ const uiTranslations: Record<string, Record<Exclude<UiLanguage, "FR">, string>> 
   "Sombre": { EN: "Dark", AR: "داكن" },
   "Passer en mode sombre": { EN: "Switch to dark mode", AR: "التبديل إلى الوضع الداكن" },
   "Passer en mode clair": { EN: "Switch to light mode", AR: "التبديل إلى الوضع الفاتح" },
+  "Doses / Jour": { EN: "Daily Doses", AR: "الجرعات اليومية" },
+  "Doses/j": { EN: "Doses/d", AR: "الجرعات" },
+  "Plan de Prise / Jour": { EN: "Daily Dose Plan", AR: "برنامج الجرعات اليومي" },
+  "Prises par jour avant/après repas": { EN: "Daily doses before/after meals", AR: "الجرعات اليومية قبل/بعد الأكل" },
+  "PILIER SANTÉ • PLAN DE PRISE QUOTIDIEN": { EN: "HEALTH PILLAR • DAILY DOSE PLAN", AR: "ركيزة الصحة • برنامج الجرعات اليومي" },
+  "Suivi des Doses par Jour & Repas": { EN: "Daily Dose & Meal Tracker", AR: "متابعة الجرعات اليومية والأكل" },
+  "Répartition intelligente matin, midi, soir avant/après repas synchronisée avec vos ordonnances, Dwak IA, profil et sources externes.": {
+    EN: "Smart morning, noon, evening & meal-time schedule synced with your prescriptions, Dwak AI, medical profile, and external sources.",
+    AR: "توزيع ذكي للجرعات صباحاً وظهراً ومساءً قبل أو بعد الأكل متزامن مع الوصفات ودواء الذكي والملف الطبي والمصادر الخارجية.",
+  },
 };
 
 export function translateUi(text: string, language: UiLanguage): string {

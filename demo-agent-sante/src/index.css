@@ -844,6 +844,7 @@ html[data-theme="dark"] .hover\:text-slate-900:hover {
 /* Accents pastel -> accents lumineux sur fond sombre */
 html[data-theme="dark"] .bg-emerald-50,
 html[data-theme="dark"] .bg-emerald-50\/40,
+html[data-theme="dark"] .bg-emerald-50\/70,
 html[data-theme="dark"] .bg-emerald-100 {
   background-color: rgba(16, 185, 129, 0.14);
 }

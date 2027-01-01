@@ -128,5 +128,15 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss(), anthropicClaudePlugin(anthropicKey)],
+    server: {
+      host: true,
+      port: 5173,
+      allowedHosts: true,
+    },
+    preview: {
+      host: true,
+      port: 4173,
+      allowedHosts: true,
+    },
   }
 })

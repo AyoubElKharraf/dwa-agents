@@ -26,11 +26,13 @@ import {
   RotateCcw,
   Sun,
   Moon,
+  CalendarClock,
 } from "lucide-react";
 import { ScanModal } from "./components/ScanModal";
 import { ArabicVoiceModal } from "./components/ArabicVoiceModal";
 import { ExecutionTracePanel } from "./components/ExecutionTracePanel";
 import { OrdonnanceView } from "./components/OrdonnanceView";
+import { DailyDoseTrackerView } from "./components/DailyDoseTrackerView";
 import { LoginScreen } from "./components/LoginScreen";
 import { runMedicalChat } from "./services/agentService";
 import { callClaude } from "./services/claudeService";
@@ -65,6 +67,7 @@ type HealthTab =
   | "accueil"
   | "dwak-ia"
   | "ordonnance"
+  | "suivi-jour"
   | "profil";
 
 type ChatMessage = {
@@ -118,6 +121,7 @@ export function App() {
   // Modals
   const [scanModalOpen, setScanModalOpen] = useState(false);
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [isDarijaSpeaking, setIsDarijaSpeaking] = useState(false);
   const [speakingMedId, setSpeakingMedId] = useState<string | null>(null);
   const [selectedMedicationId, setSelectedMedicationId] = useState<string | null>(null);
@@ -554,6 +558,8 @@ export function App() {
     if (!files || files.length === 0) return;
     setSelectedFileCount(files.length);
     setSelectedMedicationId(null);
+    setAlreadyTakenDanger(null);
+    setSosTriggered(false);
     setIsAnalyzingImage(true);
     setScanModalOpen(false);
 
@@ -955,24 +961,36 @@ export function App() {
       <div className="absolute bottom-10 left-1/3 w-80 h-80 bg-cyan-200/25 rounded-full blur-[100px] pointer-events-none" />
       {/* Top Navbar */}
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/90 backdrop-blur-xl shadow-xs">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between px-6 py-3.5">
-          {/* Logo */}
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => setCurrentTab("accueil")}>
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white font-bold shadow-lg shadow-emerald-600/20">
-              <HeartPulse size={24} />
+        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-2 px-3 sm:px-6 py-3 sm:py-3.5">
+          {/* Logo (sur téléphone, ouvre/ferme la barre latérale Navigation Santé) */}
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof window !== "undefined" && window.innerWidth < 1024) {
+                setMobileSidebarOpen((open) => !open);
+              } else {
+                setCurrentTab("accueil");
+              }
+            }}
+            aria-expanded={mobileSidebarOpen}
+            aria-label={t("NAVIGATION SANTÉ")}
+            className="flex items-center gap-2.5 sm:gap-3 cursor-pointer min-w-0 text-left"
+          >
+            <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white font-bold shadow-lg shadow-emerald-600/20">
+              <HeartPulse size={22} />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xl font-extrabold tracking-tight text-slate-900">MarocPulse</span>
-                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <span className="text-base sm:text-xl font-extrabold tracking-tight text-slate-900 truncate">MarocPulse</span>
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] sm:text-[11px] font-bold text-emerald-700 border border-emerald-200">
                   {t("SANTÉ")}
                 </span>
               </div>
-              <p className="text-[10px] font-medium text-slate-500">
+              <p className="hidden sm:block text-[10px] font-medium text-slate-500">
                 {t("Plateforme Multi-Agents Médicale (Darija • FR • EN)")}
               </p>
             </div>
-          </div>
+          </button>
 
           {/* Active Navigation Pills */}
           <div className="hidden md:flex items-center gap-1 rounded-full bg-slate-100 border border-slate-200 p-1.5">
@@ -1007,6 +1025,16 @@ export function App() {
               <FileText size={14} /> {t("Ordonnance")}
             </button>
             <button
+              onClick={() => setCurrentTab("suivi-jour")}
+              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition flex items-center gap-1.5 ${
+                currentTab === "suivi-jour"
+                  ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <CalendarClock size={14} /> {t("Doses / Jour")}
+            </button>
+            <button
               onClick={() => setCurrentTab("profil")}
               className={`px-4 py-1.5 rounded-full text-xs font-semibold transition flex items-center gap-1.5 ${
                 currentTab === "profil"
@@ -1019,7 +1047,7 @@ export function App() {
           </div>
 
           {/* Right Controls */}
-          <div className="flex items-center gap-3 relative">
+          <div className="flex items-center gap-1.5 sm:gap-3 relative shrink-0">
             {/* Notification Bell + Badge + Popover */}
             <div className="relative">
               <button
@@ -1184,17 +1212,44 @@ export function App() {
       </header>
 
       {/* Main Body with Sidebar + Content */}
-      <div className="flex-1 max-w-[1600px] w-full min-w-0 mx-auto px-6 py-6 flex flex-col lg:flex-row lg:items-start gap-6 relative">
-        {/* Left Sidebar (Navigation Santé) */}
-        <aside className="w-full min-w-0 lg:w-72 shrink-0">
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-3 pb-3 border-b border-slate-200">
-              {t("NAVIGATION SANTÉ")}
-            </h4>
+      <div className="flex-1 max-w-[1600px] w-full min-w-0 mx-auto px-3 sm:px-6 py-4 sm:py-6 pb-24 lg:pb-6 flex flex-col lg:flex-row lg:items-start gap-6 relative">
+        {/* Backdrop mobile quand la sidebar Navigation Santé est ouverte */}
+        {mobileSidebarOpen && (
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs lg:hidden"
+            onClick={() => setMobileSidebarOpen(false)}
+          />
+        )}
+
+        {/* Left Sidebar (Navigation Santé — masquée par défaut sur mobile, ouverte en tiroir au clic sur le logo) */}
+        <aside
+          className={`${
+            mobileSidebarOpen
+              ? `fixed inset-y-0 ${lang === "AR" ? "right-0" : "left-0"} z-50 w-72 max-w-[85vw] overflow-y-auto p-3`
+              : "hidden"
+          } lg:static lg:block lg:w-72 lg:p-0 lg:overflow-visible min-w-0 shrink-0`}
+        >
+          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xl lg:shadow-sm">
+            <div className="flex items-center justify-between px-3 pb-3 border-b border-slate-200">
+              <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                {t("NAVIGATION SANTÉ")}
+              </h4>
+              <button
+                type="button"
+                onClick={() => setMobileSidebarOpen(false)}
+                aria-label={t("Fermer")}
+                className="lg:hidden rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition"
+              >
+                <X size={16} />
+              </button>
+            </div>
 
             <nav className="mt-4 flex flex-col gap-1.5">
               <button
-                onClick={() => setCurrentTab("accueil")}
+                onClick={() => {
+                  setCurrentTab("accueil");
+                  setMobileSidebarOpen(false);
+                }}
                 className={`flex items-start gap-3 p-3 rounded-2xl text-left transition ${
                   currentTab === "accueil"
                     ? "bg-emerald-50 border border-emerald-200 text-emerald-800"
@@ -1211,7 +1266,10 @@ export function App() {
               </button>
 
               <button
-                onClick={() => setCurrentTab("dwak-ia")}
+                onClick={() => {
+                  setCurrentTab("dwak-ia");
+                  setMobileSidebarOpen(false);
+                }}
                 className={`flex items-start gap-3 p-3 rounded-2xl text-left transition ${
                   currentTab === "dwak-ia"
                     ? "bg-emerald-50 border border-emerald-200 text-emerald-800"
@@ -1228,7 +1286,10 @@ export function App() {
               </button>
 
               <button
-                onClick={() => setCurrentTab("ordonnance")}
+                onClick={() => {
+                  setCurrentTab("ordonnance");
+                  setMobileSidebarOpen(false);
+                }}
                 className={`flex items-start gap-3 p-3 rounded-2xl text-left transition ${
                   currentTab === "ordonnance"
                     ? "bg-emerald-50 border border-emerald-200 text-emerald-800"
@@ -1245,7 +1306,30 @@ export function App() {
               </button>
 
               <button
-                onClick={() => setCurrentTab("profil")}
+                onClick={() => {
+                  setCurrentTab("suivi-jour");
+                  setMobileSidebarOpen(false);
+                }}
+                className={`flex items-start gap-3 p-3 rounded-2xl text-left transition ${
+                  currentTab === "suivi-jour"
+                    ? "bg-emerald-50 border border-emerald-200 text-emerald-800"
+                    : "hover:bg-slate-100 text-slate-700"
+                }`}
+              >
+                <div className="p-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-600">
+                  <CalendarClock size={18} />
+                </div>
+                <div>
+                  <div className="font-semibold text-sm">{t("Plan de Prise / Jour")}</div>
+                  <div className="text-[11px] text-slate-500">{t("Prises par jour avant/après repas")}</div>
+                </div>
+              </button>
+
+              <button
+                onClick={() => {
+                  setCurrentTab("profil");
+                  setMobileSidebarOpen(false);
+                }}
                 className={`flex items-start gap-3 p-3 rounded-2xl text-left transition ${
                   currentTab === "profil"
                     ? "bg-emerald-50 border border-emerald-200 text-emerald-800"
@@ -1305,81 +1389,90 @@ export function App() {
 
         {/* Center Content Workspace */}
         <main className="flex-1 min-w-0 w-full space-y-6">
-          {/* Alerte Pharmacologique Immédiate (périmètre rouge + texte blanc + question + SOS) */}
+          {/* Alerte Pharmacologique Immédiate plein écran (périmètre rouge + contenu centré + SOS) */}
           {immediateConflictAlerts.length > 0 && (
             <div
-              role="alert"
-              className="rounded-2xl border-2 border-red-500 bg-red-700 p-5 shadow-2xl shadow-red-500/30 space-y-4 text-white"
+              role="alertdialog"
+              aria-modal="true"
+              aria-label="Alerte danger interaction médicamenteuse"
+              className="fixed inset-0 z-50 flex items-center justify-center border-8 border-red-500 bg-red-900/95 p-4 sm:p-8 backdrop-blur-md overflow-y-auto shadow-[inset_0_0_90px_rgba(220,38,38,0.85)]"
             >
-              <div className="flex items-start gap-3">
-                <AlertTriangle size={24} className="text-white shrink-0 mt-0.5 animate-pulse" />
-                <div className="space-y-1.5 flex-1">
-                  <p className="text-base font-extrabold text-white">
+              <div className="w-full max-w-2xl rounded-3xl border-2 border-red-400 bg-red-700 p-6 sm:p-8 shadow-2xl space-y-6 text-white text-center">
+                <div className="flex flex-col items-center gap-3">
+                  <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white/15 border border-white/30 animate-pulse">
+                    <AlertTriangle size={34} className="text-white" />
+                  </div>
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-white leading-snug">
                     🚨 ALERTE DANGER : Conflit détecté avec un médicament déjà présent dans votre espace !
-                  </p>
-                  <ul className="space-y-1 text-xs text-white/95">
-                    {immediateConflictAlerts.map((alert) => (
-                      <li key={alert.id}>
-                        <span className="font-bold">[{alert.severity}] {alert.substance1}{alert.substance2 ? ` + ${alert.substance2}` : ""} :</span>{" "}
-                        {alert.riskDescription} — <span className="underline">{alert.clinicalRecommendation}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  </h2>
                 </div>
-              </div>
 
-              <div className="pt-3 border-t border-white/20 flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm font-bold text-white">
-                  Avez-vous déjà pris ce médicament avec votre traitement existant ?
-                </p>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAlreadyTakenDanger(true);
-                      setSosTriggered(true);
-                    }}
-                    className="rounded-xl bg-red-600 hover:bg-red-500 border border-white/40 px-4 py-2 text-xs font-extrabold text-white shadow-lg transition"
-                  >
-                    Oui, je l'ai déjà pris (Déclencher SOS)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setImmediateConflictAlerts([]);
-                      setAlreadyTakenDanger(false);
-                      setSosTriggered(false);
-                    }}
-                    className="rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/30 px-4 py-2 text-xs font-bold text-white transition"
-                  >
-                    Non, pas encore (Arrêter l'alerte)
-                  </button>
-                </div>
-              </div>
+                <ul className="space-y-2.5 text-left rounded-2xl border border-white/25 bg-red-800/70 p-4 text-xs sm:text-sm text-white">
+                  {immediateConflictAlerts.map((alert) => (
+                    <li key={alert.id} className="leading-relaxed">
+                      <span className="font-extrabold">
+                        [{alert.severity}] {alert.substance1}
+                        {alert.substance2 ? ` + ${alert.substance2}` : ""} :
+                      </span>{" "}
+                      {alert.riskDescription} —{" "}
+                      <span className="underline font-semibold">{alert.clinicalRecommendation}</span>
+                    </li>
+                  ))}
+                </ul>
 
-              {alreadyTakenDanger && sosTriggered && (
-                <div className="rounded-xl border border-white/40 bg-red-900/80 p-4 space-y-2.5 text-white">
-                  <p className="text-xs font-extrabold text-white">
-                    🚨 SOS URGENCE ACTIVÉ EN PARALLÈLE — Contactez immédiatement les secours et votre proche :
+                <div className="pt-4 border-t border-white/25 space-y-4">
+                  <p className="text-base sm:text-lg font-bold text-white">
+                    Avez-vous déjà pris ce médicament avec votre traitement existant ?
                   </p>
-                  <div className="flex flex-wrap gap-2.5">
-                    <a
-                      href="tel:141"
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-white text-red-700 hover:bg-red-50 px-4 py-2 text-xs font-extrabold shadow"
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAlreadyTakenDanger(true);
+                        setSosTriggered(true);
+                      }}
+                      className="rounded-xl bg-red-600 hover:bg-red-500 border-2 border-white/60 px-5 py-3 text-sm font-extrabold text-white shadow-lg transition"
                     >
-                      🚑 Appeler Ambulance / SAMU (141)
-                    </a>
-                    {profile.emergencyContact && (
-                      <a
-                        href={`tel:${profile.emergencyContact.replace(/[^+\d]/g, "")}`}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2 text-xs font-extrabold shadow"
-                      >
-                        📞 Appeler Proche ({profile.emergencyContact})
-                      </a>
-                    )}
+                      Oui, je l'ai déjà pris (Déclencher SOS)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setImmediateConflictAlerts([]);
+                        setAlreadyTakenDanger(false);
+                        setSosTriggered(false);
+                      }}
+                      className="rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/40 px-5 py-3 text-sm font-bold text-white shadow-lg transition"
+                    >
+                      Non, pas encore (Arrêter l'alerte)
+                    </button>
                   </div>
                 </div>
-              )}
+
+                {alreadyTakenDanger && sosTriggered && (
+                  <div className="rounded-2xl border border-white/40 bg-red-950/75 p-5 space-y-3 text-white">
+                    <p className="text-sm font-extrabold text-white">
+                      🚨 SOS URGENCE ACTIVÉ EN PARALLÈLE — Contactez immédiatement les secours et votre proche :
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-3">
+                      <a
+                        href="tel:141"
+                        className="inline-flex items-center gap-2 rounded-xl bg-white text-red-700 hover:bg-red-50 px-5 py-2.5 text-sm font-extrabold shadow"
+                      >
+                        🚑 Appeler Ambulance / SAMU (141)
+                      </a>
+                      {profile.emergencyContact && (
+                        <a
+                          href={`tel:${profile.emergencyContact.replace(/[^+\d]/g, "")}`}
+                          className="inline-flex items-center gap-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 px-5 py-2.5 text-sm font-extrabold shadow"
+                        >
+                          📞 Appeler Proche ({profile.emergencyContact})
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           )}
           {/* TAB 1: ACCUEIL SANTÉ */}
@@ -1395,8 +1488,8 @@ export function App() {
                 </div>
               )}
 
-              {/* Service Cards Grid (Matching the User's Screenshot Design) */}
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+              {/* Service Cards Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 {/* Card 1: Profil Médical */}
                 <div
                   onClick={() => setCurrentTab("profil")}
@@ -1450,6 +1543,26 @@ export function App() {
                   </h3>
                   <p className="text-xs text-slate-500 mt-2 leading-relaxed">
                     {t("Importez une ordonnance médicale pour extraire le médecin, les médicaments, les dosages, les consignes et vérifier les interactions.")}
+                  </p>
+                  <div className="mt-4 flex items-center gap-1.5 text-xs font-semibold text-emerald-600">
+                    <span>{t("Ouvrir le service")}</span>
+                    <ArrowRight size={14} className="group-hover:translate-x-1 transition" />
+                  </div>
+                </div>
+
+                {/* Card 4: Suivi Quotidien des Doses & Repas */}
+                <div
+                  onClick={() => setCurrentTab("suivi-jour")}
+                  className="group rounded-3xl border border-slate-200 bg-white hover:bg-slate-50/80 p-6 transition cursor-pointer shadow-sm hover:shadow-md hover:border-amber-300"
+                >
+                  <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 mb-4 group-hover:scale-105 transition">
+                    <CalendarClock size={24} />
+                  </div>
+                  <h3 className="text-lg font-bold text-slate-900 group-hover:text-amber-700 transition">
+                    {t("Suivi des Doses par Jour & Repas")}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-2 leading-relaxed">
+                    {t("Répartition intelligente matin, midi, soir avant/après repas synchronisée avec vos ordonnances, Dwak IA, profil et sources externes.")}
                   </p>
                   <div className="mt-4 flex items-center gap-1.5 text-xs font-semibold text-emerald-600">
                     <span>{t("Ouvrir le service")}</span>
@@ -1780,9 +1893,10 @@ export function App() {
                             </div>
                           );
                         })}
-                      {sharedState.pharmacologyAlerts.some(
-                        (a) => a.severity === "Majeure" || a.severity === "Modérée"
-                      ) && (
+                      {alreadyTakenDanger !== false &&
+                        sharedState.pharmacologyAlerts.some(
+                          (a) => a.severity === "Majeure" || a.severity === "Modérée"
+                        ) && (
                         <div className="rounded-2xl border border-rose-300 bg-rose-50 p-4 space-y-3">
                           <div className="flex items-start justify-between gap-3">
                             <div>
@@ -1894,6 +2008,8 @@ export function App() {
                           setSharedState(entry.state);
                           setTraces(entry.state.executionTrace);
                           setSelectedMedicationId(entry.medications[0]?.id ?? null);
+                          setAlreadyTakenDanger(null);
+                          setSosTriggered(false);
                         }}
                         className="flex-1 text-left min-w-0"
                       >
@@ -2002,6 +2118,22 @@ export function App() {
               t={t}
             />
             </div>
+          )}
+
+          {/* TAB 2C: SUIVI QUOTIDIEN DES DOSES PAR JOUR & REPAS */}
+          {currentTab === "suivi-jour" && (
+            <DailyDoseTrackerView
+              key={currentUser.usernameKey}
+              usernameKey={currentUser.usernameKey}
+              profile={profile}
+              ordonnanceHistory={ordonnanceHistory}
+              dwakHistory={dwakHistory}
+              activeOrdonnanceState={ordonnanceState}
+              activeDwakState={dwakState}
+              lang={lang}
+              onNavigateTab={(tab) => setCurrentTab(tab)}
+              t={t}
+            />
           )}
 
           {/* TAB 3: PROFIL MEDICAL */}
@@ -2490,23 +2622,58 @@ export function App() {
         </section>
       )}
 
+      {/* Barre de navigation mobile fixe en bas (visible sur téléphone / tablette) */}
+      <nav
+        aria-label={t("NAVIGATION SANTÉ")}
+        className="fixed bottom-0 inset-x-0 z-40 grid grid-cols-5 border-t border-slate-200 bg-white/95 backdrop-blur-xl md:hidden shadow-[0_-4px_20px_rgba(15,23,42,0.08)]"
+      >
+        {(
+          [
+            { id: "accueil", label: t("Accueil Santé"), icon: Activity },
+            { id: "dwak-ia", label: t("Dwak IA"), icon: Pill },
+            { id: "ordonnance", label: t("Ordonnance"), icon: FileText },
+            { id: "suivi-jour", label: t("Doses/j"), icon: CalendarClock },
+            { id: "profil", label: t("Profil Médical"), icon: UserCheck },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          const active = currentTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setCurrentTab(item.id);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              className={`flex flex-col items-center justify-center gap-1 py-2.5 px-1 text-[10px] font-bold transition ${
+                active ? "text-emerald-700 bg-emerald-50/70" : "text-slate-500 hover:text-slate-900"
+              }`}
+            >
+              <Icon size={18} />
+              <span className="truncate max-w-full">{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
       {/* Floating diagnostic chat button on the lower left */}
       <button
         type="button"
         onClick={() => setIsChatOpen((open) => !open)}
         aria-label={isChatOpen ? "Fermer le chat Diagnostic et Triage IA" : "Ouvrir le chat Diagnostic et Triage IA"}
         title="Diagnostic & Triage IA"
-        className="fixed bottom-6 left-6 z-40 flex h-14 w-14 flex-col items-center justify-center rounded-full bg-gradient-to-tr from-cyan-500 to-blue-600 text-white shadow-xl shadow-cyan-600/40 transition hover:scale-110"
+        className="fixed bottom-20 md:bottom-6 left-4 md:left-6 z-40 flex h-13 w-13 md:h-14 md:w-14 flex-col items-center justify-center rounded-full bg-gradient-to-tr from-cyan-500 to-blue-600 text-white shadow-xl shadow-cyan-600/40 transition hover:scale-110"
       >
         {isChatOpen ? <X size={20} /> : <MessageCircle size={20} />}
         <span className="mt-0.5 text-[8px] font-bold">CHAT IA</span>
       </button>
 
       {/* Floating Action Buttons (Audio & SOS) as seen in user's UI */}
-      <div className="fixed bottom-6 right-6 z-40 flex flex-col gap-3">
+      <div className="fixed bottom-20 md:bottom-6 right-4 md:right-6 z-40 flex flex-col gap-2.5 md:gap-3">
         <button
           onClick={() => setVoiceModalOpen(true)}
-          className="w-14 h-14 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 hover:scale-110 transition shadow-xl shadow-indigo-600/40 flex flex-col items-center justify-center text-white"
+          className="w-13 h-13 md:w-14 md:h-14 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 hover:scale-110 transition shadow-xl shadow-indigo-600/40 flex flex-col items-center justify-center text-white"
           title="Écouter en Darija"
         >
           <Volume2 size={20} />
@@ -2515,7 +2682,7 @@ export function App() {
 
         <a
           href="tel:141"
-          className="w-14 h-14 rounded-full bg-gradient-to-tr from-rose-600 to-red-500 hover:scale-110 transition shadow-xl shadow-rose-600/40 flex flex-col items-center justify-center text-white"
+          className="w-13 h-13 md:w-14 md:h-14 rounded-full bg-gradient-to-tr from-rose-600 to-red-500 hover:scale-110 transition shadow-xl shadow-rose-600/40 flex flex-col items-center justify-center text-white"
           title="Appel SOS Urgence"
         >
           <Flame size={20} />
