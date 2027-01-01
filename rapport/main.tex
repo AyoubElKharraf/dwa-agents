@@ -468,11 +468,12 @@ Le projet est d\'evelopp\'e sous Windows avec \textbf{Node.js}, \textbf{React 19
 \section{Modules et interfaces r\'ealis\'es}
 \begin{itemize}
   \item \textbf{Authentification \& Isolation Patient (\path{LoginScreen.tsx}, \path{patientDbService.ts}) :} page de connexion et de cr\'eation de compte (Nom + mot de passe hach\'e en SHA-256) isolant int\'egralement les ordonnances, scans \textit{Dwak IA} et profils dans \textbf{IndexedDB}.
-  \item \textbf{Dwak IA (\path{App.tsx}) :} barre sticky \textit{« Scanner un m\'edicament »} avec r\'einitialisation, scan multi-images, s\'election par carte m\'edicament, cartes \textit{Agent de G\'en\'eration} et \textit{Agent Vocal} d\'edi\'ees par m\'edicament, et alerte imm\'ediate \`a \textbf{p\'erim\`etre rouge} avec message blanc et d\'eclenchement parall\`ele du panneau \textbf{SOS Urgence} (\texttt{tel:141} + contact proche).
-  \item \textbf{Ordonnance Patient (\texttt{OrdonnanceView.tsx}, \texttt{MedicationExpiryTrackerBar.tsx}) :} conservation des blocs d'extraction et de pharmacologie, remplacement du bloc 3 par le suivi temps r\'eel (chrono \texttt{HH:MM:SS}, vitesses \texttt{1x / 1h/s / 1j/s}, boutons \textit{Simuler J-1} et \textit{Simuler Fin}, fallback API) et cloche de notifications globale dans le header.
-  \item \textbf{Profil M\'edical (\texttt{App.tsx}) :} formulaire clinique compact (nom, \^age, sexe, grossesse/allaitement conditionnel, clairance/DFG r\'enal, fonction h\'epatique, traitements, allergies s\'epar\'ees, accord\'eon optionnel) avec import PDF/image multilingue (\texttt{fr/ar/en}).
-  \item \textbf{Modale Vocale (\texttt{ArabicVoiceModal.tsx}) :} capture micro \texttt{SpeechRecognition} (fallback \texttt{ar-SA}/\texttt{fr-FR}), champ texte de secours, modes \textit{Audio + Texte / Audio seul / Texte seul} et onglets \texttt{Darija | FR | EN}.
-  \item \textbf{Internationalisation globale (\texttt{LanguageContext.tsx}, \texttt{translations.ts}) :} traduction instantan\'ee de toute l'application et persistance \texttt{marocpulse\_lang}.
+  \item \textbf{Dwak IA (\path{App.tsx}) :} barre sticky \textit{« Scanner un m\'edicament »} avec gestion manuelle de l'historique (suppression individuelle ou compl\`ete), scan multi-images avec cam\'era arri\`ere mobile, s\'election par carte m\'edicament, cartes \textit{Agent de G\'en\'eration} et \textit{Agent Vocal} d\'edi\'ees par m\'edicament, et alerte plein \'ecran \textbf{rouge} (p\'erim\`etre + contenu centr\'e) avec bouton \textit{Oui (SOS)} et \textit{Non, pas encore (Arr\^eter l'alerte)}.
+  \item \textbf{Ordonnance Patient (\texttt{OrdonnanceView.tsx}, \texttt{MedicationExpiryTrackerBar.tsx}) :} conservation des blocs d'extraction et de pharmacologie, suppression manuelle de l'historique, suivi temps r\'eel (chrono \texttt{HH:MM:SS}, vitesses \texttt{1x / 1h/s / 1j/s}, \textit{Simuler J-1} / \textit{Simuler Fin}, fallback API) et cloche de notifications globale dans le header.
+  \item \textbf{Suivi des Doses par Jour \& Repas :} modules \path{DailyDoseTrackerView.tsx} et \path{dailyScheduleService.ts} formant le quatri\`eme pilier clinique synchronis\'e en temps r\'eel avec les ordonnances, les scans \textit{Dwak IA}, le profil patient et les fiches externes (ANSM/Vidal/OpenFDA), r\'epartissant les prises (\textit{Matin}, \textit{Midi}, \textit{Soir}, \textit{Coucher}) avec consignes \textit{\`a jeun} / \textit{pendant} / \textit{apr\`es repas}, blocage des m\'edicaments contre-indiqu\'es et optimisation IA optionnelle.
+  \item \textbf{Profil M\'edical (\path{App.tsx}) :} formulaire clinique compact (nom, \^age, sexe, grossesse/allaitement conditionnel, clairance/DFG r\'enal, fonction h\'epatique, traitements, allergies s\'epar\'ees, accord\'eon optionnel) avec import PDF/image multilingue (\texttt{fr/ar/en}).
+  \item \textbf{Modale Vocale (\texttt{ArabicVoiceModal.tsx}) :} capture micro \texttt{SpeechRecognition} (fallback \texttt{ar-SA}/\texttt{fr-FR}), champ texte de secours, mode unifi\'e \textit{Audio + Texte} et onglets \texttt{Darija | FR | EN} sans erreur parasite.
+  \item \textbf{Internationalisation, Th\`eme \& Mobilit\'e :} fichiers \path{LanguageContext.tsx} et \path{ThemeContext.tsx} assurant la traduction instantan\'ee \texttt{FR / AR / EN} (y compris du plan de prise), la bascule \textit{Clair / Sombre}, la barre de navigation mobile et le menu tiroir au clic sur le logo.
 \end{itemize}
 
 % =========================================================================
@@ -619,6 +620,21 @@ Enfin, dans la version finalis\'ee dot\'ee du s\'electeur de th\`eme \textbf{Cla
 \caption{Cas r\'eel (\'Etape 3) : \textit{Dwak IA} avec bouton \textit{Clair/Sombre}, alerte mod\'er\'ee et explication 100\,\% Darija}
 \end{figure}
 
+\paragraph{\'Etape 4 : Hub \`a 4 services et plan de prise quotidien intelligent}
+Lors de l'aboutissement du projet, l'accueil sant\'e int\`egre quatre services interconnect\'es (\textbf{Profil M\'edical}, \textbf{Dwak IA \& Suivi Chronique}, \textbf{Ordonnance du Patient} et \textbf{Suivi des Doses par Jour \& Repas}). Comme illustr\'e ci-dessous, le module \textit{Plan de Prise / Jour} fusionne automatiquement les ordonnances enregistr\'ees, les scans \textit{Dwak IA}, les ant\'ec\'edents du profil et les r\'ef\'erences externes (ANSM, Vidal, OpenFDA) pour organiser les prises autour des repas (ex.\ Om\'eprazole \`a jeun 30\,min avant le petit-d\'ejeuner, Doliprane et Ibuprof\`ene en journ\'ee) tout en bloquant explicitement \textbf{Augmentin 1g/125mg} en raison de l'allergie \`a la p\'enicilline.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{fig_cas_7_accueil_4services.jpg}
+\caption{Cas r\'eel (\'Etape 4) : Tableau de bord \textit{Accueil Sant\'e} regroupant les 4 piliers de l'application}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{fig_cas_8_doses_jour.jpg}
+\caption{Cas r\'eel (\'Etape 4) : \textit{Suivi des Doses par Jour \& Repas} synchronis\'e avec blocage anaphylactique d'Augmentin}
+\end{figure}
+
 % =========================================================================
 % CHAPITRE 9
 % =========================================================================
@@ -687,9 +703,11 @@ Royaume du Maroc, \textit{Loi n\textdegree{} 09-08 relative \`a la protection de
   \item \path{demo-agent-sante/src/agents/5_ValidationAgent/ValidationAgent.ts} : Garde-fou anti-hallucination via Claude.
   \item \path{demo-agent-sante/src/agents/6_GenerationAgent/GenerationAgent.ts} \& \path{demo-agent-sante/src/agents/7_VoiceAgent/VoiceAgent.ts} : G\'en\'eration multilingue et synth\`ese vocale.
   \item \path{demo-agent-sante/src/components/MedicationExpiryTrackerBar.tsx} : Chrono temps r\'eel et simulation J-1/Fin.
+  \item \path{demo-agent-sante/src/components/DailyDoseTrackerView.tsx} : Interface du plan de prise quotidien avant/pendant/apr\`es repas.
+  \item \path{demo-agent-sante/src/services/dailyScheduleService.ts} : Moteur de calcul horaire synchronis\'e et fiches externes.
   \item \path{demo-agent-sante/src/components/ArabicVoiceModal.tsx} : Modale vocale interactive (\texttt{AUDIO}).
   \item \path{demo-agent-sante/src/services/patientDbService.ts} \& \path{src/components/LoginScreen.tsx} : Authentification patient (SHA-256) et persistance isol\'ee dans IndexedDB.
-  \item \path{demo-agent-sante/src/i18n/LanguageContext.tsx} \& \path{demo-agent-sante/src/i18n/translations.ts} : Internationalisation globale \texttt{FR / AR / EN}.
+  \item \path{demo-agent-sante/src/i18n/LanguageContext.tsx}, \path{demo-agent-sante/src/i18n/translations.ts} \& \path{demo-agent-sante/src/theme/ThemeContext.tsx} : Internationalisation globale \texttt{FR / AR / EN} et gestion du th\`eme \textit{Clair / Sombre}.
 \end{itemize}
 
 \end{document}

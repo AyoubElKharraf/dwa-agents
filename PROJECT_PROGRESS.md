@@ -2,7 +2,7 @@
 
 Ce document recense l'état actuel du projet **MarocPulse Santé** (architecture multi-agents multimodale Darija / Français / Anglais) et les améliorations réalisées.
 
-Dernière mise à jour : **31 décembre 2026**
+Dernière mise à jour : **1er janvier 2027**
 
 ## Réalisé
 
@@ -32,16 +32,25 @@ Dernière mise à jour : **31 décembre 2026**
   - `LanguageContext` (`FR / AR / EN`) avec bascule `dir="rtl"` / `dir="ltr"` sur `<html>` et isolation `dir="ltr"` des dosages/numéros.
   - `ThemeContext` + bouton **Clair / Sombre** dans le header et sur `LoginScreen` (thème blanc médical par défaut et restauration complète du thème sombre `#060c18` persistée dans `localStorage`).
 
-### 4. Documentation, Rapport LaTeX & Licence
-- **Rapport académique (`rapport/main.tex`, `rapport/main.pdf`)** : 39 pages compilées avec `pdflatex`, incluant l'architecture multi-agents, les captures de l'application et l'étude de cas réel complète (*Fatima-Zahra El Amrani*, étapes 1 à 3).
+### 4. Service « Suivi des Doses par Jour & Repas » (`DailyDoseTrackerView.tsx`, `dailyScheduleService.ts`)
+- **Planification quotidienne réactive :** recalcul automatique dès qu'une **Ordonnance**, un scan **Dwak IA** ou le **Profil Médical** (traitements, allergies, fonction rénale/hépatique, grossesse) est ajouté, modifié ou supprimé.
+- **Division par journée & repas :** répartition en 4 créneaux (**Matin / Petit-déjeuner**, **Midi / Déjeuner**, **Soir / Dîner**, **Coucher / Nuit**) avec badges explicites (*À jeun 30 min avant*, *Avant*, *Pendant*, *Après*, *Libre*), filtres par repas et validation par coche persistée par patient (`marocpulse_daily_doses_*`).
+- **Sécurité & Sources externes :** blocage automatique des médicaments contre-indiqués (`⛔ BLOQUÉ`), interrogation en direct de l'API **OpenFDA**, liens cliquables officiels (**ANSM**, **Vidal**, **OpenFDA JSON**), synthèse personnalisée via **Claude**, et réactivité **100 % FR / AR / EN**.
+
+### 5. Expérience Mobile & Alerte Plein Écran
+- **Alerte danger plein écran centrée (`App.tsx`) :** en cas de conflit détecté, affichage centré recouvrant l'écran avec périmètre rouge, déclenchement SOS (`141` + proche) et retour propre à la page normale sur *« Non, pas encore (Arrêter l'alerte) »* (et masquage immédiat sur *« Non »* dans Dwak IA).
+- **Optimisation Téléphone (`vite.config.ts`, `ScanModal.tsx`, `App.tsx`) :** `server.host: true` + `allowedHosts: true`, script `dev:mobile`, caméra arrière directe (`capture="environment"`), barre mobile en bas (`5` onglets), et panneau latéral *Navigation Santé* masqué par défaut sur mobile (ouvrable en tiroir au clic sur le logo **MarocPulse**).
+
+### 6. Documentation, Rapport LaTeX & Licence
+- **Rapport académique (`rapport/main.tex`, `rapport/main.pdf`)** : inclut l'architecture multi-agents, toutes les fonctionnalités finales et l'étude de cas réel complète (*Fatima-Zahra El Amrani*, étapes 1 à 4).
 - **Licence Open Source (`LICENSE`)** : ajout de la licence **MIT** (`Copyright (c) 2026 El Kharraf Ayoub`) et mise à jour de `package.json` et `README.md`.
 
 ## Vérifications effectuées
 
 - `npx tsc --noEmit` (dans `demo-agent-sante`) : **réussi (0 erreur)**.
 - `npm run lint` (ESLint + React Hooks + React Refresh) : **réussi (0 erreur, 0 warning)**.
-- `npm run build` (`tsc -b && vite build`) : **réussi (`✓ built in 3.01s`)**.
-- `pdflatex -interaction=nonstopmode main.tex` (double passe dans `rapport/`) : **réussi (`main.pdf`, 39 pages)**.
+- `npm run build` (`tsc -b && vite build`) : **réussi (`✓ built in 1.25s`)**.
+- `pdflatex -interaction=nonstopmode main.tex` (double passe dans `rapport/`) : **réussi (`main.pdf`)**.
 - `git status` : `.env.local` et artefacts LaTeX auxiliaires correctement ignorés par `.gitignore`.
 
 ## Progression actuelle

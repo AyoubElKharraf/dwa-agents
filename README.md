@@ -147,7 +147,7 @@ agent_multimodal_sante/
 ├── .gitignore                                 # Protection des secrets (.env.local), node_modules et artefacts
 ├── demo-agent-sante/                          # APPLICATION MULTI-AGENTS INTÉGRÉE (Vite + React + TS)
 │   ├── src/
-│   │   ├── App.tsx                            # Hub Santé (Accueil, Dwak IA, Ordonnance, Profil, Chat, SOS)
+│   │   ├── App.tsx                            # Hub Santé (Accueil, Dwak IA, Ordonnance, Doses/Jour, Profil, Chat, SOS)
 │   │   ├── index.css                          # Thème Clair / Sombre (Tailwind v4 + overrides data-theme="dark")
 │   │   ├── types/
 │   │   │   └── agentTypes.ts                  # Schéma SharedState, Trace et interfaces strictes
@@ -163,13 +163,15 @@ agent_multimodal_sante/
 │   │   ├── services/
 │   │   │   ├── claudeService.ts               # Client unifié vers le proxy sécurisé /api/claude
 │   │   │   ├── agentService.ts                # Chat médical & triage IA conversationnel
+│   │   │   ├── dailyScheduleService.ts        # Planification quotidienne par repas + OpenFDA / ANSM / Vidal + Claude
 │   │   │   ├── patientDbService.ts            # Auth locale (SHA-256) & isolation par patient (IndexedDB)
 │   │   │   └── medicationTrackerService.ts    # Calcul d'expiration & notifications temps réel
 │   │   ├── components/
 │   │   │   ├── LoginScreen.tsx                # Connexion / Création de compte patient isolé
+│   │   │   ├── DailyDoseTrackerView.tsx       # Suivi quotidien des doses (Matin/Midi/Soir/Coucher & repas)
 │   │   │   ├── OrdonnanceView.tsx             # Analyse d'ordonnances multi-lignes
 │   │   │   ├── MedicationExpiryTrackerBar.tsx # Chrono temps réel & simulateur (1x / 1h/s / 1j/s / J-1 / Fin)
-│   │   │   ├── ScanModal.tsx                  # Acquisition multi-photos (0/5)
+│   │   │   ├── ScanModal.tsx                  # Acquisition multi-photos (caméra arrière mobile & galerie)
 │   │   │   ├── ArabicVoiceModal.tsx           # Assistant vocal interactif (Audio + Texte, Darija / FR / EN)
 │   │   │   └── ExecutionTracePanel.tsx        # Journal d'audit multi-agents en direct
 │   │   ├── i18n/                              # Contexte global & traductions FR / AR / EN (RTL/LTR)
@@ -207,10 +209,10 @@ npx tsc --noEmit
 npm run lint
 npm run build
 
-# Lancer le serveur de développement Vite
+# Lancer le serveur de développement Vite (accessible PC + mobile sur le réseau local)
 npm run dev
 ```
-👉 Ouvrez votre navigateur sur **`http://localhost:5173`**.
+👉 Ouvrez **`http://localhost:5173`** sur PC (ou **`http://<IP-locale>:5173`** sur téléphone ; pour utiliser le micro sur mobile, transférez le port `5173` en HTTPS via VS Code Ports).
 
 ---
 
